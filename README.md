@@ -4,7 +4,7 @@
 
 <h1 align="center">Shiori 栞</h1>
 
-<p align="center">A bilingual reader for AI conference papers, on macOS</p>
+<p align="center">A bilingual reader for AI conference papers, on macOS &amp; Windows</p>
 
 <p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -12,7 +12,7 @@
 
 ![Shiori reading a paper](docs/reader.png)
 
-Shiori is a paper reader for macOS. Drop in a PDF or an arXiv link, and the AI you connect (Claude, ChatGPT or
+Shiori is a paper reader for macOS and Windows. Drop in a PDF or an arXiv link, and the AI you connect (Claude, ChatGPT or
 DeepSeek) transcribes and translates the whole paper in the background. It comes back as a typeset Chinese–English
 article you can read, annotate and ask questions about.
 
@@ -72,11 +72,11 @@ The call opened up, with the record of past calls. From left to right, the three
 
 ## Requirements
 
-- macOS on Apple silicon
+- macOS on Apple silicon, or Windows 10/11 (x64)
 - Node.js 20.19+ or 22.12+
 - One AI service, any of:
   - [Claude Code](https://claude.com/claude-code), signed in with a Claude account
-  - the [ChatGPT desktop app](https://chatgpt.com/download) or the Codex CLI, signed in with a ChatGPT account
+  - the [ChatGPT desktop app](https://chatgpt.com/download) (macOS) or the Codex CLI (`npm install -g @openai/codex`), signed in with a ChatGPT account
   - Claude Code with a [DeepSeek](https://platform.deepseek.com) API key, no Claude account needed
 - Optional: a [Fish Audio](https://fish.audio) API key, for the contacts' voices
 - Optional: an [OpenReview](https://openreview.net) account, to import papers from OpenReview
@@ -96,7 +96,8 @@ To build the app:
 npm run pack
 ```
 
-The app is written to `dist/mac-arm64/Shiori.app`.
+- On macOS, the app is written to `dist/mac-arm64/Shiori.app`.
+- On Windows, the unpacked app is written to `dist/win-unpacked/Shiori.exe` (or run `npm run dist:win` for an NSIS installer).
 
 On first launch, a welcome page walks you through connecting an AI service and, if you like, Fish Audio. Both can be
 changed later in **Settings**. Papers are stored in `~/Documents/Shiori`, one folder per paper.

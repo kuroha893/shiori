@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { AppendixState, PaperMeta, TaskKind } from '../shared/types'
 import { parseDoc } from '../shared/doc'
@@ -223,7 +223,7 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
   // Progress: pages read count for the first ~30%, written doc parts for the rest.
   let pagesRead = 0
   let partsWritten = parts.length
-  const written = new Set<string>(parts.map((p) => join(dir, p)))
+  const written = new Set<string>(parts.map((p) => resolve(dir, p)))
   const expectedParts = Math.max(3, Math.round(pages / 2.5))
   const readUpTo = (n: number) => {
     pagesRead = Math.min(pages, Math.max(pagesRead, n))
@@ -236,13 +236,15 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
     if (a.kind === 'read' && /paper\.pdf(#|$)/.test(a.path)) {
       const m = a.path.match(/#(\d+)\s*-\s*(\d+)/)
       readUpTo(m ? +m[2] : pages)
-    } else if (a.kind === 'read' && /pages\/p\d+\.png$/.test(a.path)) {
+    } else if (a.kind === 'read' && /pages[/\\]p\d+\.png$/.test(a.path)) {
       const page = parseInt(a.path.match(/p(\d+)\.png$/)![1], 10)
       // Working from images, the pages are the reading; with the PDF read, they are for the figure boxes.
       if (source === 'pages' && !partsWritten) readUpTo(page)
       else set(id, { stage: `正在定位图表（第 ${page} 页）` })
-    } else if (a.kind === 'write' && /doc\/\d+\.md$/.test(a.path) && !written.has(a.path)) {
-      written.add(a.path)
+    } else if (a.kind === 'write' && /doc[/\\]\d+\.md$/.test(a.path)) {
+      const key = resolve(dir, a.path)
+      if (written.has(key)) return
+      written.add(key)
       partsWritten++
       set(id, {
         stage: `正在转写和翻译（第 ${partsWritten} 部分）`,
@@ -411,7 +413,7 @@ async function writeAppendix(id: string, a: AppendixState, ctx: TaskContext): Pr
   // Progress: appendix pages read for the first ~30%, written parts for the rest.
   const span = pages - from + 1
   const expected = Math.max(1, Math.round(span / 2.5))
-  const written = new Set(all.map((f) => join(dir, f)))
+  const written = new Set(all.map((f) => resolve(dir, f)))
   let partsWritten = done.length
   const onActivity = (act: Activity) => {
     if (signal.aborted) return
@@ -419,12 +421,14 @@ async function writeAppendix(id: string, a: AppendixState, ctx: TaskContext): Pr
       const m = act.path.match(/#(\d+)\s*-\s*(\d+)/)
       const upTo = m ? Math.min(pages, +m[2]) : pages
       report(`正在读附录（${Math.max(0, upTo - from + 1)}/${span} 页）`, 0.05 + 0.25 * Math.min(1, Math.max(0, upTo - from + 1) / span))
-    } else if (act.kind === 'read' && /pages\/p\d+\.png$/.test(act.path)) {
+    } else if (act.kind === 'read' && /pages[/\\]p\d+\.png$/.test(act.path)) {
       const page = parseInt(act.path.match(/p(\d+)\.png$/)![1], 10)
       if (source === 'pages' && !partsWritten) report(`正在读附录（${Math.max(0, page - from + 1)}/${span} 页）`, 0.05 + 0.25 * Math.min(1, Math.max(0, page - from + 1) / span))
       else report(`正在定位图表（第 ${page} 页）`)
-    } else if (act.kind === 'write' && /doc\/\d+\.md$/.test(act.path) && !written.has(act.path)) {
-      written.add(act.path)
+    } else if (act.kind === 'write' && /doc[/\\]\d+\.md$/.test(act.path)) {
+      const key = resolve(dir, act.path)
+      if (written.has(key)) return
+      written.add(key)
       partsWritten++
       report(`正在翻译附录（第 ${partsWritten} 部分）`, Math.min(0.85, 0.3 + 0.55 * (partsWritten / expected)))
     }

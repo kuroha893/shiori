@@ -14,6 +14,7 @@ import { dayLabel, ImportButton, PAPER_DRAG, PaperCard, Shelf, ShelfSearch, Shel
 import { Room } from './Room'
 import brand from '../assets/brand.png'
 import { titlesOf } from '../lib/titles'
+import { isMac, modKey } from '../lib/platform'
 import type { Toast } from './App'
 
 /** 书库, 大厅 or 会议; kept by the app so closing a paper goes back to where it was opened. The switch holds 书库 and
@@ -70,10 +71,10 @@ export function Library(props: {
   useEffect(() => {
     if (place === 'later') return () => void api.laterSeen()
   }, [place])
-  // ⌘1 and ⌘2 switch between the spaces, in the switch's order.
+  // ⌘1 / Ctrl+1 and ⌘2 / Ctrl+2 switch between the spaces, in the switch's order.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const s = e.metaKey && SPACES[Number(e.key) - 1]
+      const s = modKey(e) && SPACES[Number(e.key) - 1]
       if (!s) return
       e.preventDefault()
       setSpace(s.id)
@@ -209,14 +210,14 @@ export function Library(props: {
           : [{ label: p.processedAt || p.kept !== undefined ? '重新处理' : '开始处理', icon: 'refresh', onClick: () => api.processPaper(p.id, true) }]),
         { label: p.finished ? '标为未读完' : '标为已读完', icon: 'check', onClick: () => api.updatePaper(p.id, { finished: !p.finished }) },
         { label: p.laterAt ? '移出稍后再看' : '稍后再看', icon: 'bookmark', onClick: () => api.updatePaper(p.id, { laterAt: p.laterAt ? undefined : new Date().toISOString() }) },
-        { label: '在 Finder 中显示', icon: 'folder', onClick: () => api.revealPaper(p.id) },
+        { label: isMac ? '在 Finder 中显示' : '在资源管理器中显示', icon: 'folder', onClick: () => api.revealPaper(p.id) },
         ...(p.arxiv ? [{ label: '打开 arXiv 页面', icon: 'external', onClick: () => api.openExternal(`https://arxiv.org/abs/${p.arxiv}`) }] : []),
         {
-          label: '移到废纸篓',
+          label: isMac ? '移到废纸篓' : '移到回收站',
           icon: 'trash',
           danger: true,
           onClick: () => {
-            if (confirm(`把「${titlesOf(p).main}」连同批注和对话移到废纸篓？`)) api.trashPaper(p.id)
+            if (confirm(`把「${titlesOf(p).main}」连同批注和对话移到${isMac ? '废纸篓' : '回收站'}？`)) api.trashPaper(p.id)
           }
         }
       ]

@@ -4,12 +4,12 @@
 /* In Chinese text, dashes and ellipses take the CJK glyphs (——, ……) instead of the Latin font's. */
 @font-face {
   font-family: 'ZhPunctSerif';
-  src: local('Songti SC Regular'), local('STSongti-SC-Regular');
+  src: local('Songti SC Regular'), local('STSongti-SC-Regular'), local('SimSun'), local('NSimSun');
   unicode-range: U+2014, U+2026;
 }
 @font-face {
   font-family: 'ZhPunctSans';
-  src: local('PingFang SC Regular'), local('PingFangSC-Regular');
+  src: local('PingFang SC Regular'), local('PingFangSC-Regular'), local('Microsoft YaHei UI'), local('Microsoft YaHei');
   unicode-range: U+2014, U+2026;
 }
 :root {
@@ -35,10 +35,10 @@
   --hl-pink: hsl(335 85% 66% / 0.30);
 
   /* overridden at runtime from Settings (lib/fonts.ts) */
-  --font-display: 'Outfit Variable', 'PingFang SC', -apple-system, sans-serif;
-  --font-ui: 'Outfit Variable', 'PingFang SC', -apple-system, 'Helvetica Neue', sans-serif;
-  --font-mono: 'DM Mono', 'SF Mono', Menlo, monospace;
-  --font-serif: 'Charter', 'Songti SC', 'STSong', serif;
+  --font-display: 'Outfit Variable', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'Outfit Variable', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', -apple-system, 'Segoe UI', 'Helvetica Neue', sans-serif;
+  --font-mono: 'DM Mono', 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
+  --font-serif: 'Charter', 'Georgia', 'Songti SC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', 'SimSun', 'NSimSun', serif;
   color-scheme: light;
 }
 

@@ -9,6 +9,9 @@ import './styles/conferences.css'
 import './styles/tasks.css'
 import './styles/room.css'
 import './styles/phone.css'
+import { api } from './api'
 import { App } from './components/App'
+
+document.documentElement.dataset.platform = api.platform
 
 createRoot(document.getElementById('root')!).render(<App />)

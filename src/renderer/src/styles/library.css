@@ -10,6 +10,19 @@
   padding: 0 16px 0 92px;
   flex: none;
 }
+/* On Windows the window buttons sit on the top right (titleBarOverlay), with no macOS traffic lights on the left. */
+:root[data-platform='win32'] .topbar {
+  padding: 0 152px 0 16px;
+}
+:root[data-platform='win32'] .brand {
+  padding: 14px 20px 22px 26px;
+}
+:root[data-platform='win32'] .side-lights {
+  height: 12px;
+}
+:root[data-platform='win32'] .lib-bar {
+  margin-left: calc(var(--shelf-left, 236px) - 16px);
+}
 .topbar-actions {
   display: flex;
   align-items: center;

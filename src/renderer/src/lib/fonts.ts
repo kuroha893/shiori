@@ -40,12 +40,12 @@ export const fontLabel = (family: string) =>
 
 const q = (family: string) => `"${family.replace(/"/g, '')}"`
 
-/** Point the font variables at the chosen families; Chinese falls back to PingFang. */
+/** Point the font variables at the chosen families; Chinese falls back to PingFang / Microsoft YaHei. */
 export function applyFonts(ui: string, mono: string): void {
   const root = document.documentElement.style
-  root.setProperty('--font-ui', `${q(ui)}, 'PingFang SC', -apple-system, 'Helvetica Neue', sans-serif`)
-  root.setProperty('--font-display', `${q(ui)}, 'PingFang SC', -apple-system, sans-serif`)
-  root.setProperty('--font-mono', `${q(mono)}, 'SF Mono', Menlo, monospace`)
+  root.setProperty('--font-ui', `${q(ui)}, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', -apple-system, 'Segoe UI', 'Helvetica Neue', sans-serif`)
+  root.setProperty('--font-display', `${q(ui)}, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', -apple-system, 'Segoe UI', sans-serif`)
+  root.setProperty('--font-mono', `${q(mono)}, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace`)
 }
 
 let installed: Promise<string[]> | undefined

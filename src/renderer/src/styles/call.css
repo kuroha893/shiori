@@ -6,7 +6,7 @@ body,
   margin: 0;
   background: transparent;
   overflow: hidden;
-  font-family: var(--ui-font), -apple-system, 'PingFang SC', sans-serif;
+  font-family: var(--ui-font), -apple-system, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', sans-serif;
   color: #f4f4f6;
 }
 .call {
@@ -106,7 +106,7 @@ body,
 }
 .call-time {
   min-width: 56px;
-  font-family: -apple-system, 'PingFang SC', sans-serif;
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', sans-serif;
   font-size: 14px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;

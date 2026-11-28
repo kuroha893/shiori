@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ServiceStatus } from '../../../shared/models'
 import { api } from '../api'
+import { isWin } from '../lib/platform'
 import { Icon } from './Icon'
 
 // The pieces for connecting a service, shared by Settings and the welcome page.
 
-export const CLAUDE_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'
+export const CLAUDE_INSTALL = isWin ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'
+export const CODEX_INSTALL = 'npm install -g @openai/codex'
 export const CHATGPT_DOWNLOAD = 'https://chatgpt.com/download'
 export const FISH_SIGNUP = 'https://fish.audio/auth/signup'
 export const FISH_KEYS = 'https://fish.audio/app/api-keys'
@@ -69,10 +71,10 @@ export function Steps({ steps }: { steps: { title: ReactNode; action?: ReactNode
   )
 }
 
-/** Installing Claude Code from Terminal, ending with whatever comes after it. */
-export const installClaudeCode = (last: { title: ReactNode; body?: ReactNode }) => [
+/** Installing a CLI from Terminal/PowerShell, ending with whatever comes after it. */
+export const installCommand = (cmd: string, last: { title: ReactNode; body?: ReactNode }) => [
   {
-    title: '打开「终端」',
+    title: isWin ? '打开终端（PowerShell）' : '打开「终端」',
     action: (
       <button className="btn sm" onClick={() => api.openTerminal()}>
         <Icon name="terminal" size={13} />
@@ -80,9 +82,15 @@ export const installClaudeCode = (last: { title: ReactNode; body?: ReactNode }) 
       </button>
     )
   },
-  { title: '粘贴这行命令，回车', body: <Copyable text={CLAUDE_INSTALL} /> },
+  { title: '粘贴这行命令，回车', body: <Copyable text={cmd} /> },
   last
 ]
+
+/** Installing Claude Code from Terminal, ending with whatever comes after it. */
+export const installClaudeCode = (last: { title: ReactNode; body?: ReactNode }) => installCommand(CLAUDE_INSTALL, last)
+
+/** Installing Codex CLI on Windows from Terminal, ending with whatever comes after it. */
+export const installCodexCli = (last: { title: ReactNode; body?: ReactNode }) => installCommand(CODEX_INSTALL, last)
 
 export const LinkButton = ({ url, children }: { url: string; children: ReactNode }) => (
   <button className="btn sm" onClick={() => api.openExternal(url)}>

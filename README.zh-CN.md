@@ -4,7 +4,7 @@
 
 <h1 align="center">Shiori 栞</h1>
 
-<p align="center">macOS 上的中英双语 AI 顶会论文阅读器</p>
+<p align="center">macOS / Windows 上的中英双语 AI 顶会论文阅读器</p>
 
 <p align="center"><a href="README.md">English</a> | <b>简体中文</b></p>
 
@@ -12,7 +12,7 @@
 
 ![Shiori 阅读论文的界面](docs/reader.png)
 
-Shiori 是一款 macOS 上的论文阅读器。放入 PDF 或 arXiv 链接，你接入的 AI（Claude、ChatGPT 或 DeepSeek）会在后台转写并翻译整篇论文，把它变成一篇排好版的中英双语文章，你可以直接阅读、批注和提问。
+Shiori 是一款支持 macOS 与 Windows 的论文阅读器。放入 PDF 或 arXiv 链接，你接入的 AI（Claude、ChatGPT 或 DeepSeek）会在后台转写并翻译整篇论文，把它变成一篇排好版的中英双语文章，你可以直接阅读、批注和提问。
 
 ## 功能
 
@@ -55,11 +55,11 @@ Shiori 是一款 macOS 上的论文阅读器。放入 PDF 或 arXiv 链接，你
 
 ## 环境要求
 
-- 搭载 Apple 芯片的 macOS
+- macOS（Apple 芯片）或 Windows 10/11（x64）
 - Node.js 20.19+ 或 22.12+
 - 一个 AI 服务，以下任选其一：
   - [Claude Code](https://claude.com/claude-code)，并已登录 Claude 账号
-  - [ChatGPT 桌面版](https://chatgpt.com/download)或 Codex CLI，并已登录 ChatGPT 账号
+  - [ChatGPT 桌面版](https://chatgpt.com/download)（macOS）或 Codex CLI（`npm install -g @openai/codex`），并已登录 ChatGPT 账号
   - Claude Code 加一个 [DeepSeek](https://platform.deepseek.com) API key，不需要 Claude 账号
 - 可选：一个 [Fish Audio](https://fish.audio) API key，用于联系人的语音
 - 可选：一个 [OpenReview](https://openreview.net) 账号，用于导入 OpenReview 上的论文
@@ -79,7 +79,8 @@ npm run dev
 npm run pack
 ```
 
-生成的 App 在 `dist/mac-arm64/Shiori.app`。
+- macOS 生成的 App 在 `dist/mac-arm64/Shiori.app`
+- Windows 生成的免安装目录在 `dist/win-unpacked/Shiori.exe`（如需生成 Windows 安装包，可运行 `npm run dist:win`）
 
 首次启动时，欢迎页会带你接入一个 AI 服务，也可以顺便接入 Fish Audio，之后都能在**设置**里修改。论文保存在 `~/Documents/Shiori`，每篇一个文件夹。
 

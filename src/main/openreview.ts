@@ -158,6 +158,7 @@ export function signIn(): Promise<boolean> {
     title: 'OpenReview',
     parent,
     show: false,
+    autoHideMenuBar: true,
     minimizable: false,
     fullscreenable: false,
     webPreferences: { session: ses(), sandbox: true, contextIsolation: true }

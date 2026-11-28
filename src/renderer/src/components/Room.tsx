@@ -620,12 +620,23 @@ function PlanNumber(props: { value: number; unit: string; min: number; max: numb
 
 /* ---------- what is playing ---------- */
 
-/** Players' own colours, for the level bars and the progress line */
+/** Players' own colours, for the level bars and the progress line (macOS bundle IDs & Windows AUMIDs/exes). */
 const PLAYER_HUE: Record<string, string> = {
   'com.netease.163music': '#e60026',
   'com.tencent.QQMusicMac': '#31c27c',
   'com.spotify.client': '#1db954',
   'com.apple.Music': '#fa2d48'
+}
+
+function matchPlayerHue(app?: string): string | undefined {
+  if (!app) return undefined
+  if (PLAYER_HUE[app]) return PLAYER_HUE[app]
+  const low = app.toLowerCase()
+  if (low.includes('cloudmusic') || low.includes('netease')) return '#e60026'
+  if (low.includes('qqmusic')) return '#31c27c'
+  if (low.includes('spotify')) return '#1db954'
+  if (low.includes('applemusic')) return '#fa2d48'
+  return undefined
 }
 
 export interface PlayerState {
@@ -692,7 +703,10 @@ export function usePlayer(): PlayerState {
 }
 
 /** The player's colour, for its level bars and progress line */
-export const playerHue = (np?: NowPlaying) => (np && PLAYER_HUE[np.app] ? ({ '--np': PLAYER_HUE[np.app] } as React.CSSProperties) : undefined)
+export const playerHue = (np?: NowPlaying) => {
+  const hue = matchPlayerHue(np?.app)
+  return hue ? ({ '--np': hue } as React.CSSProperties) : undefined
+}
 
 function Player({ docked }: { docked: boolean }) {
   const p = usePlayer()

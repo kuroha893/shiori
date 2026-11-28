@@ -109,7 +109,8 @@ export function PortraitCrop({ src, crop, recut, onChange, children }: { src: st
     // A pinch on the trackpad arrives as a wheel event with the control key set.
     if (!now || !ratio || !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
-    const size = now.size * Math.exp(-e.deltaY * (e.ctrlKey ? PINCH_SPEED : WHEEL_SPEED))
+    const speed = e.ctrlKey && Math.abs(e.deltaY) < 40 ? PINCH_SPEED : WHEEL_SPEED
+    const size = now.size * Math.exp(-e.deltaY * speed)
     const next = fit({ ...now, size }, ratio)
     // It grows from its center.
     apply(fit({ ...next, x: now.x + (now.size - next.size) / 2, y: now.y + (now.size - next.size) / 2 / ratio }, ratio))

@@ -16,6 +16,7 @@ import katex from 'katex'
 import { api } from '../api'
 import { Icon } from './Icon'
 import { useDismiss } from './Chrome'
+import { MOD } from '../lib/platform'
 import { Callout, NOTE_COLORS, NoteInlineMath, cleanPastedHtml, looksLikeMarkdown, slashCommands, type SlashItem } from '../lib/noteExtensions'
 
 type Chain = ReturnType<Editor['chain']>
@@ -525,9 +526,9 @@ function SelectionTools({ editor, onMath }: { editor: Editor; onMath: () => void
           <Icon name="down" size={11} />
         </button>
         <i />
-        {mark(<b>B</b>, '加粗 ⌘B', 'bold', (c) => c.toggleBold())}
-        {mark(<em>I</em>, '斜体 ⌘I', 'italic', (c) => c.toggleItalic())}
-        {mark(<u>U</u>, '下划线 ⌘U', 'underline', (c) => c.toggleUnderline())}
+        {mark(<b>B</b>, `加粗 ${MOD}B`, 'bold', (c) => c.toggleBold())}
+        {mark(<em>I</em>, `斜体 ${MOD}I`, 'italic', (c) => c.toggleItalic())}
+        {mark(<u>U</u>, `下划线 ${MOD}U`, 'underline', (c) => c.toggleUnderline())}
         {mark(<s>S</s>, '删除线', 'strike', (c) => c.toggleStrike())}
         {mark(<code>{'<>'}</code>, '行内代码', 'code', (c) => c.toggleCode())}
         <button

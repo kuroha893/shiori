@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, screen, shell } from 'electron'
+import { BrowserWindow, ipcMain, net, screen, shell } from 'electron'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -11,6 +11,7 @@ import { getSettings, saveSettings } from './settings'
 import { callPrompt, memoryPrompt } from './callPrompt'
 import { YACHIYO, type Contact } from '../shared/contacts'
 import { contactAccent, contactDir, getContact } from './contacts'
+import { onAppActiveChange } from './platform'
 
 /* A call with a contact: you type, they answer aloud with subtitles. It stays open for hours, mostly in silence. */
 
@@ -546,16 +547,18 @@ export function initCall(hangUp: () => void): void {
   })
   ipcMain.on('call:hangUp', () => hangUp())
   // Leaving Shiori and coming back; time away doesn't count as being stuck on a page.
-  app.on('did-resign-active', () => (awaySince = Date.now()))
-  app.on('did-become-active', () => {
-    const away = awaySince ? Date.now() - awaySince : 0
-    awaySince = undefined
-    if (reading) reading.moved = Date.now()
-    if (away >= AWAY_AFTER) {
-      reacted.delete('back')
-      react('back', `they just came back to Shiori after ${span(away)} away`)
-    }
-  })
+  onAppActiveChange(
+    () => {
+      const away = awaySince ? Date.now() - awaySince : 0
+      awaySince = undefined
+      if (reading) reading.moved = Date.now()
+      if (away >= AWAY_AFTER) {
+        reacted.delete('back')
+        react('back', `they just came back to Shiori after ${span(away)} away`)
+      }
+    },
+    () => (awaySince = Date.now())
+  )
   ipcMain.on('call:interactive', (_e, on: boolean) => win?.setIgnoreMouseEvents(!on, { forward: true }))
   ipcMain.on('call:reading', (_e, id: string | null) => {
     if (reading?.id === id) return

@@ -3,6 +3,7 @@ import type { Annotation, Block, HighlightColor, PaperDoc, PaperMeta, Settings }
 import type { ServiceStatus } from '../../../shared/models'
 import { api } from '../api'
 import { caretOffset, rangeToOffsets, selectionText } from '../lib/anchors'
+import { isMac, MOD, modKey } from '../lib/platform'
 import { Article } from './Article'
 import { COLORS, NotePopover, SelectionMenu, type Selected } from './Annotate'
 import { SidePanel, useChat, type Quote, type Tab } from './SidePanel'
@@ -233,16 +234,16 @@ export function Reader(props: {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as Element).closest?.('input, textarea, [contenteditable="true"]')
-      if (e.metaKey && e.key === 'j') {
+      if (modKey(e) && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setPanel((v) => !v)
-      } else if (e.metaKey && e.key === '[') {
+      } else if (modKey(e) && e.key === '[') {
         e.preventDefault()
         back()
-      } else if (e.metaKey && e.key === '\\') {
+      } else if (modKey(e) && e.key === '\\') {
         e.preventDefault()
         setToc((v) => !v)
-      } else if (sel && !typing && !e.metaKey) {
+      } else if (sel && !typing && !modKey(e)) {
         const i = ['1', '2', '3', '4'].indexOf(e.key)
         if (i >= 0) addHighlight(COLORS[i])
         else if (e.key === 'n') addHighlight('yellow', true)
@@ -324,7 +325,7 @@ export function Reader(props: {
           <button className="icon-btn" title="回到书架（Esc）" onClick={props.onClose}>
             <Icon name="back" />
           </button>
-          <button className={`icon-btn ${toc ? 'active' : ''}`} title="目录（⌘\）" onClick={() => setToc((v) => !v)}>
+          <button className={`icon-btn ${toc ? 'active' : ''}`} title={`目录（${MOD}\\）`} onClick={() => setToc((v) => !v)}>
             <Icon name="toc" />
           </button>
         </div>
@@ -358,7 +359,7 @@ export function Reader(props: {
             <Icon name="pdf" />
           </button>
           <HeartButton paper={paper} bordered />
-          <button className={`icon-btn bordered ${panel ? 'active' : ''}`} title="侧栏（⌘J）" onClick={() => setPanel((v) => !v)}>
+          <button className={`icon-btn bordered ${panel ? 'active' : ''}`} title={`侧栏（${MOD}J）`} onClick={() => setPanel((v) => !v)}>
             <Icon name="panel" />
           </button>
         </div>
@@ -460,7 +461,7 @@ export function Reader(props: {
       </div>
 
       {history.length > 0 && (
-        <button className="back-pill" onClick={back} title="⌘[ 或双指右滑">
+        <button className="back-pill" onClick={back} title={isMac ? '⌘[ 或双指右滑' : 'Ctrl+[ 或双指右滑'}>
           <Icon name="undo" size={14} />
           回到刚才的位置
         </button>

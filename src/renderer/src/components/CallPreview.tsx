@@ -29,7 +29,8 @@ export function CallPreview({ name, avatar, portrait, frame, onFrame }: { name: 
   onWheel.current = (e) => {
     if (!portrait || !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
-    onFrame({ ...shown, zoom: clamp(shown.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? PINCH_SPEED : WHEEL_SPEED)), 1, MAX_ZOOM) })
+    const speed = e.ctrlKey && Math.abs(e.deltaY) < 40 ? PINCH_SPEED : WHEEL_SPEED
+    onFrame({ ...shown, zoom: clamp(shown.zoom * Math.exp(-e.deltaY * speed), 1, MAX_ZOOM) })
   }
   // Added by hand: React's wheel listener can't stop the settings page from scrolling.
   useEffect(() => {

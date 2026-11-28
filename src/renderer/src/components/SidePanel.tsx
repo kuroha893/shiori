@@ -7,6 +7,7 @@ import { modelLabel, pickModel, type ModelOption } from '../../../shared/models'
 import { ModelPicker } from './ModelPicker'
 import { IMAGE_EXT, NoteEditor } from './NoteEditor'
 import { titlesOf } from '../lib/titles'
+import { isMac, modKey } from '../lib/platform'
 
 // 'notes' are the annotations (批注), 'memo' is the free-form note (笔记).
 export type Tab = 'guide' | 'chat' | 'notes' | 'memo'
@@ -448,7 +449,7 @@ function Chat(p: Props) {
         />
         <div className="composer-foot">
           <ModelPicker mini value={model} options={p.models} onChange={setChosen} effort={effort} onEffort={setEffort} />
-          <span className="faint hint">↩ 发送 · ⇧↩ 换行</span>
+          <span className="faint hint">{isMac ? '↩ 发送 · ⇧↩ 换行' : 'Enter 发送 · Shift+Enter 换行'}</span>
           {chat.busy ? (
             <button className="icon-btn bordered" title="停止" onClick={chat.stop}>
               <Icon name="stop" size={14} />
@@ -565,7 +566,7 @@ function Notes(p: Props) {
                 }}
                 onKeyDown={(e) => {
                   e.stopPropagation()
-                  if (e.key === 'Enter' && e.metaKey) (e.target as HTMLTextAreaElement).blur()
+                  if (e.key === 'Enter' && modKey(e)) (e.target as HTMLTextAreaElement).blur()
                 }}
               />
             ) : a.note ? (

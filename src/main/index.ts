@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Annotation, ChatEvent, GlossaryEntry, PaperMeta, Settings, TaskAction } from '../shared/types'
@@ -22,10 +23,18 @@ import { initConferences, markFile } from './conferences'
 import { initOpenReview } from './openreview'
 import { initRoom, wallpaperFile } from './room'
 import { initPhone, phoneLibraryChanged, phonePaper } from './phone'
-import { initNowPlaying } from './nowplaying'
+import { closeNowPlaying, initNowPlaying } from './nowplaying'
+import { IS_MAC, IS_WIN } from './platform'
 
 // Development: a separate profile (settings + default library) so tests don't touch the real one.
 if (process.env.SHIORI_USER_DATA) app.setPath('userData', process.env.SHIORI_USER_DATA)
+
+// On Windows, double-clicking the app while it's running would spawn a second process fighting over userData;
+// enforce a single instance and focus/reopen the main window instead.
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+}
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'shiori', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }
@@ -33,21 +42,42 @@ protocol.registerSchemesAsPrivileged([
 
 let main: BrowserWindow | undefined
 
+const isDark = () => {
+  const t = getSettings().theme
+  return t === 'dark' || (t === 'system' && nativeTheme.shouldUseDarkColors)
+}
+
 const bg = () => {
   const t = getSettings().theme
-  const dark = t === 'dark' || (t === 'system' && nativeTheme.shouldUseDarkColors)
-  return t === 'sepia' ? '#f6f1e7' : dark ? '#131315' : '#fcfdfe'
+  return t === 'sepia' ? '#f6f1e7' : isDark() ? '#131315' : '#fcfdfe'
+}
+
+const titleBarOverlay = () => ({
+  color: '#00000000',
+  symbolColor: isDark() ? '#e4e4e7' : '#1f2328',
+  height: 48
+})
+
+const syncWindowChrome = () => {
+  if (!main || main.isDestroyed()) return
+  main.setBackgroundColor(bg())
+  if (IS_WIN) main.setTitleBarOverlay(titleBarOverlay())
 }
 
 function createWindow(): void {
+  const iconPath = join(app.getAppPath(), 'build', 'icon.png')
   main = new BrowserWindow({
     width: 1360,
     height: 900,
     minWidth: 860,
     minHeight: 560,
     title: 'Shiori',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 18 },
+    ...(IS_MAC
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 18 } }
+      : IS_WIN
+        ? { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarOverlay(), autoHideMenuBar: true }
+        : { autoHideMenuBar: true }),
+    ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     backgroundColor: bg(),
     show: false,
     webPreferences: {
@@ -56,6 +86,7 @@ function createWindow(): void {
       contextIsolation: true
     }
   })
+  if (!IS_MAC) main.setMenuBarVisibility(false)
   main.once('ready-to-show', () => main?.show())
   // Links in answers and papers open in the browser, never inside the app.
   main.webContents.setWindowOpenHandler(({ url }) => {
@@ -73,6 +104,9 @@ function createWindow(): void {
   main.on('closed', () => {
     main = undefined
     closePet()
+    destroyWorker()
+    // On Windows/Linux, closing the main window exits the app cleanly (avoiding hidden worker/call windows keeping a ghost process alive).
+    if (!IS_MAC) app.quit()
   })
 }
 
@@ -97,6 +131,7 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
     const s = saveSettings(patch)
+    if ('theme' in patch) syncWindowChrome()
     if ('petShown' in patch) syncPet()
     if ('processModel' in patch || 'chatModel' in patch || 'callModel' in patch) void readQuota(false)
     if (patch.libraryPath) {
@@ -215,7 +250,18 @@ function registerIpc(): void {
   })
 }
 
-app.whenReady().then(() => {
+if (gotLock) {
+  app.on('second-instance', () => {
+    if (main && !main.isDestroyed()) {
+      if (main.isMinimized()) main.restore()
+      main.show()
+      main.focus()
+    } else if (app.isReady()) {
+      createWindow()
+    }
+  })
+
+  app.whenReady().then(() => {
   app.setName('Shiori')
   // shiori://paper/<id>/<path> serves files of a paper folder (PDF, figures, thumbnails); shiori://contact/<id>/<path> a contact's picture and character;
   // shiori://conf/<id>/mark a conference's downloaded mark; shiori://room/wallpaper the wallpaper of 大厅.
@@ -282,11 +328,12 @@ app.whenReady().then(() => {
   initRoom({ send, window: () => main })
   initPhone({ send, papers: lib.listPapers() })
   initNowPlaying()
-  nativeTheme.on('updated', () => main?.setBackgroundColor(bg()))
+  nativeTheme.on('updated', () => syncWindowChrome())
   app.on('activate', () => {
     if (!BrowserWindow.getAllWindows().some((w) => w.isVisible())) createWindow()
   })
 })
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
@@ -294,5 +341,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   destroyWorker()
+  closePet()
   closeCodex()
+  closeNowPlaying()
 })

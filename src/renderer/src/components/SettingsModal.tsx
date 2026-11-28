@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import type { OpenReviewAccount, Settings } from '../../../shared/types'
 import { pickModel, type ModelOption, type ModelUse, type ServiceStatus } from '../../../shared/models'
 import { api } from '../api'
+import { isWin } from '../lib/platform'
 import { Modal, themeOptions } from './Chrome'
 import { ContactsList } from './ContactsList'
 import { GlossaryList } from './GlossaryList'
 import { FontPicker } from './FontPicker'
 import { Icon } from './Icon'
 import { ModelPicker } from './ModelPicker'
-import { CHATGPT_DOWNLOAD, installClaudeCode, KeyInput, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
+import { CHATGPT_DOWNLOAD, installClaudeCode, installCodexCli, KeyInput, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
 
 /** The OpenReview account conference papers download through: signing in happens on OpenReview's own page. */
 function OpenReviewRow() {
@@ -58,6 +59,12 @@ const InstallClaudeCode = () => (
   </div>
 )
 
+const InstallCodexCli = () => (
+  <div className="svc-more">
+    <Steps steps={installCodexCli({ title: <Waiting>装好后这里会自动检测到</Waiting> })} />
+  </div>
+)
+
 function Services({ services, onStatus }: { services?: ServiceStatus; onStatus: (s: ServiceStatus) => void }) {
   const [editingKey, setEditingKey] = useState(false)
   if (!services) return <div className="svc"><div className="svc-row faint">检查中…</div></div>
@@ -97,13 +104,16 @@ function Services({ services, onStatus }: { services?: ServiceStatus; onStatus: 
           </>
         ) : (
           <>
-            <Pill>未安装</Pill>
-            <button className="btn sm" onClick={() => api.openExternal(CHATGPT_DOWNLOAD)}>
-              下载 ChatGPT 桌面版
-            </button>
+            <Pill>{isWin ? '未安装 Codex CLI' : '未安装'}</Pill>
+            {!isWin && (
+              <button className="btn sm" onClick={() => api.openExternal(CHATGPT_DOWNLOAD)}>
+                下载 ChatGPT 桌面版
+              </button>
+            )}
           </>
         )}
       </div>
+      {isWin && openai.state === 'missing' && <InstallCodexCli />}
       <div className="svc-row">
         <span className="svc-name">DeepSeek</span>
         <span className="svc-kind faint">API</span>
@@ -233,10 +243,10 @@ export function SettingsModal(props: {
             <label>正文字体</label>
             <div className="seg">
               <button className={s.readingFont === 'serif' ? 'on' : ''} onClick={() => props.onChange({ readingFont: 'serif' })}>
-                宋体 · Charter
+                {isWin ? '宋体 · Georgia' : '宋体 · Charter'}
               </button>
               <button className={s.readingFont === 'sans' ? 'on' : ''} onClick={() => props.onChange({ readingFont: 'sans' })}>
-                苹方 · 界面字体
+                {isWin ? '微软雅黑 · 界面字体' : '苹方 · 界面字体'}
               </button>
             </div>
           </div>

@@ -110,7 +110,9 @@ export function callWith(id: string): void {
 /** Stays above every other app's windows, on every Space, and over full-screen apps too. */
 export function keepOnTop(w: BrowserWindow): void {
   w.setAlwaysOnTop(true, 'floating')
-  w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  if (process.platform === 'darwin') {
+    w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  }
 }
 
 export function initPet(onChange: (state: PetState) => void, onMoved: () => void): void {

@@ -1,6 +1,4 @@
-import { execFile } from 'node:child_process'
 import { net } from 'electron'
-import { promisify } from 'node:util'
 import type { QuotaView, QuotaWindow, ServiceQuota } from '../shared/types'
 import { parseModel, type Provider } from '../shared/models'
 import { DEEPSEEK_URL, onStatusChange, serviceStatus } from './ai'
@@ -8,9 +6,8 @@ import { onTurnFailed } from './call'
 import { serviceExhausted, serviceSignedOut } from './phone'
 import { claudeEnv, findClaude } from './claude'
 import { codexRateLimits, onCodexRateLimits } from './codex'
+import { execCli } from './platform'
 import { getSettings } from './settings'
-
-const run = promisify(execFile)
 
 /*
  * How much the owner has left on each connected service, for the status block in the top bar. Nothing here spends
@@ -70,7 +67,7 @@ async function readClaude(): Promise<ServiceQuota> {
   const path = await findClaude()
   if (!path) return { provider: 'claude', failed: true }
   try {
-    const { stdout } = await run(path, ['-p', '/usage', '--output-format', 'json'], { env: claudeEnv(), timeout: 30_000, maxBuffer: 4 << 20 })
+    const { stdout } = await execCli(path, ['-p', '/usage', '--output-format', 'json'], { env: claudeEnv(), timeout: 30_000, maxBuffer: 4 << 20 })
     const result = JSON.parse(stdout).result ?? ''
     const windows = parseClaudeUsage(String(result))
     return windows.length ? { provider: 'claude', windows } : { provider: 'claude', failed: true }

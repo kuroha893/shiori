@@ -13,6 +13,7 @@ import { callActive, callContact, callEvent, onVoiceTrouble } from './call'
 import { isSignedIn, onAccountChange, onExpired } from './openreview'
 import { onStudyDone } from './room'
 import { taskAction, taskList } from './tasks'
+import { onAppActiveChange } from './platform'
 
 /*
  * The phone: Shiori Talk, where the app and the contacts reach the owner. Facts come from the app as notices, each with
@@ -412,14 +413,16 @@ export function initPhone(o: { send: (channel: string, payload?: unknown) => voi
   const markSeen = () => writeJson(seen(), { at: Date.now() })
   setInterval(markSeen, 10 * MINUTE)
   app.on('before-quit', markSeen)
-  app.on('did-resign-active', () => {
-    away = { since: Date.now(), lasted: away.lasted }
-    markSeen()
-  })
-  app.on('did-become-active', () => {
-    if (away.since) away = { since: 0, lasted: Math.max(away.lasted, Date.now() - away.since) }
-    void dayNotes()
-  })
+  onAppActiveChange(
+    () => {
+      if (away.since) away = { since: 0, lasted: Math.max(away.lasted, Date.now() - away.since) }
+      void dayNotes()
+    },
+    () => {
+      away = { since: Date.now(), lasted: away.lasted }
+      markSeen()
+    }
+  )
   setTimeout(() => void dayNotes(), 20_000)
   checkDisk()
   setInterval(checkDisk, HOUR)

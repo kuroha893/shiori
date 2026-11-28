@@ -1,11 +1,8 @@
-import { spawn, execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
+import { delimiter, join } from 'node:path'
 import { getSettings } from './settings'
-
-const run = promisify(execFile)
+import { execCli, findOnPath, IS_WIN, openUserTerminal, pathEnvKey, readSystemProxy, spawnCli } from './platform'
 
 /*
  * Claude goes through the user's own, unmodified Claude Code CLI, signed in with their Claude subscription.
@@ -13,13 +10,23 @@ const run = promisify(execFile)
  * Nothing here talks to an API directly.
  */
 
-const CANDIDATES = [
-  join(homedir(), '.local/bin/claude'),
-  join(homedir(), '.claude/local/claude'),
-  '/opt/homebrew/bin/claude',
-  '/usr/local/bin/claude',
-  join(homedir(), '.npm-global/bin/claude')
-]
+const CANDIDATES = IS_WIN
+  ? [
+      join(homedir(), '.local', 'bin', 'claude.exe'),
+      join(homedir(), '.claude', 'local', 'claude.exe'),
+      join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Programs', 'claude', 'claude.exe'),
+      join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'npm', 'claude.cmd'),
+      join(homedir(), '.npm-global', 'claude.cmd'),
+      join(homedir(), 'scoop', 'shims', 'claude.exe'),
+      join(homedir(), 'scoop', 'shims', 'claude.cmd')
+    ]
+  : [
+      join(homedir(), '.local/bin/claude'),
+      join(homedir(), '.claude/local/claude'),
+      '/opt/homebrew/bin/claude',
+      '/usr/local/bin/claude',
+      join(homedir(), '.npm-global/bin/claude')
+    ]
 
 let found: string | undefined
 
@@ -29,14 +36,8 @@ export async function findClaude(): Promise<string | undefined> {
   if (found && existsSync(found)) return found
   found = CANDIDATES.find((p) => existsSync(p))
   if (!found) {
-    // Apps started from Finder get a minimal PATH; ask a login shell where claude is.
-    try {
-      const { stdout } = await run('/bin/zsh', ['-lc', 'command -v claude'], { timeout: 8000 })
-      const p = stdout.trim().split('\n').pop()
-      if (p && p.startsWith('/') && existsSync(p)) found = p
-    } catch {
-      /* not installed */
-    }
+    // Apps started from Finder (or GUI shortcuts) may get a minimal PATH; query the system PATH/login shell.
+    found = await findOnPath('claude')
   }
   return found
 }
@@ -49,17 +50,25 @@ export async function findClaude(): Promise<string | undefined> {
 export function claudeEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {
-    if (k.startsWith('ANTHROPIC_') || (k.startsWith('CLAUDE') && k !== 'CLAUDE_CONFIG_DIR')) continue
+    const up = k.toUpperCase()
+    if (up.startsWith('ANTHROPIC_') || (up.startsWith('CLAUDE') && up !== 'CLAUDE_CONFIG_DIR')) continue
     env[k] = v
   }
   return { ...withProxy(env), ...extra }
 }
 
-/** The PATH and proxy a CLI started from Finder lacks. */
+/** The PATH and proxy a CLI started from Finder/GUI lacks. */
 export function withProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  env.PATH = [env.PATH, '/usr/local/bin', '/opt/homebrew/bin', join(homedir(), '.local/bin')].filter(Boolean).join(':')
-  // Apps opened from Finder don't inherit the shell's proxy variables, and the CLIs ignore the macOS
-  // system proxy; hand it over explicitly when one is set.
+  const key = pathEnvKey(env)
+  const extraPaths = IS_WIN
+    ? [
+        join(homedir(), '.local', 'bin'),
+        join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'npm')
+      ]
+    : ['/usr/local/bin', '/opt/homebrew/bin', join(homedir(), '.local/bin')]
+  env[key] = [env[key], ...extraPaths].filter(Boolean).join(delimiter)
+  // GUI-launched apps may not inherit shell proxy variables, and CLIs ignore OS system proxies;
+  // hand the OS proxy over explicitly when one is configured.
   if (!env.HTTPS_PROXY && !env.https_proxy) {
     const proxy = systemProxy()
     if (proxy) {
@@ -74,25 +83,7 @@ let proxyCache: { url: string; exceptions?: string } | null | undefined
 
 function systemProxy(): { url: string; exceptions?: string } | null {
   if (proxyCache !== undefined) return proxyCache
-  proxyCache = null
-  try {
-    const out = execFileSync('/usr/sbin/scutil', ['--proxy'], { encoding: 'utf8', timeout: 3000 })
-    const get = (k: string) => out.match(new RegExp(`\\b${k} : (\\S+)`))?.[1]
-    for (const kind of ['HTTPS', 'HTTP']) {
-      if (get(`${kind}Enable`) === '1' && get(`${kind}Proxy`)) {
-        const list = out.match(/ExceptionsList : <array> \{([^}]*)\}/)?.[1]
-        const exceptions = list
-          ?.split('\n')
-          .map((l) => l.split(' : ')[1]?.trim())
-          .filter(Boolean)
-          .join(',')
-        proxyCache = { url: `http://${get(`${kind}Proxy`)}:${get(`${kind}Port`) ?? 80}`, exceptions }
-        break
-      }
-    }
-  } catch {
-    /* no proxy */
-  }
+  proxyCache = readSystemProxy()
   return proxyCache
 }
 
@@ -109,8 +100,8 @@ export async function claudeStatus(): Promise<ClaudeStatus> {
   if (!path) return { loggedIn: false, error: 'not-installed' }
   try {
     const [{ stdout: version }, { stdout: auth }] = await Promise.all([
-      run(path, ['--version'], { env: claudeEnv(), timeout: 15000 }),
-      run(path, ['auth', 'status', '--json'], { env: claudeEnv(), timeout: 15000 })
+      execCli(path, ['--version'], { env: claudeEnv(), timeout: 15000 }),
+      execCli(path, ['auth', 'status', '--json'], { env: claudeEnv(), timeout: 15000 })
     ])
     const info = JSON.parse(auth)
     return {
@@ -126,15 +117,14 @@ export async function claudeStatus(): Promise<ClaudeStatus> {
 
 /** Open Terminal with `claude auth login`; the sign-in itself happens in the browser. */
 export async function openLogin(): Promise<void> {
-  await inTerminal(`${quote((await findClaude()) || 'claude')} auth login`)
+  await openUserTerminal({ bin: (await findClaude()) || 'claude', args: ['auth', 'login'] })
 }
 
 export const quote = (path: string) => `'${path.replace(/'/g, "'\\''")}'`
 
-/** Open Terminal, running a command in it if one is given. */
-export async function inTerminal(cmd?: string): Promise<void> {
-  const script = cmd ? `tell application "Terminal" to do script "${cmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : 'tell application "Terminal" to reopen'
-  await run('osascript', ['-e', script, '-e', 'tell application "Terminal" to activate'])
+/** Open a terminal window, running a command in it if one is given. */
+export async function inTerminal(cmd?: { bin: string; args: string[] }): Promise<void> {
+  await openUserTerminal(cmd)
 }
 
 export interface RunOptions {
@@ -178,7 +168,7 @@ export interface Conversation {
 export async function openConversation(opts: { cwd: string; model: string; systemPrompt: string; effort?: string; env?: NodeJS.ProcessEnv }): Promise<Conversation> {
   const path = await findClaude()
   if (!path) throw new Error('没有找到 Claude Code，请先在设置里安装并登录')
-  const child = spawn(
+  const child = spawnCli(
     path,
     [
       '-p',
@@ -276,7 +266,7 @@ export async function runClaude(opts: RunOptions): Promise<RunResult> {
   if (opts.systemPrompt) args.push('--append-system-prompt', opts.systemPrompt)
 
   return new Promise<RunResult>((resolveRun, rejectRun) => {
-    const child = spawn(path, args, { cwd: opts.cwd, env: claudeEnv(opts.env), stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnCli(path, args, { cwd: opts.cwd, env: claudeEnv(opts.env), stdio: ['pipe', 'pipe', 'pipe'] })
     let out = ''
     let err = ''
     let result: RunResult | undefined

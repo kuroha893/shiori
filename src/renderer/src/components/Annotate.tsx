@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Annotation, HighlightColor } from '../../../shared/types'
 import { Icon } from './Icon'
 import { useDismiss } from './Chrome'
+import { isMac, modKey } from '../lib/platform'
 
 export const COLORS: HighlightColor[] = ['yellow', 'green', 'blue', 'pink']
 const COLOR_NAMES: Record<HighlightColor, string> = { yellow: '黄', green: '绿', blue: '蓝', pink: '粉' }
@@ -109,11 +110,11 @@ export function NotePopover({
         className="textarea"
         rows={4}
         autoFocus={autoFocus}
-        placeholder="写点想法…（⌘↩ 保存）"
+        placeholder={isMac ? '写点想法…（⌘↩ 保存）' : '写点想法…（Ctrl+Enter 保存）'}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && e.metaKey) save()
+          if (e.key === 'Enter' && modKey(e)) save()
           e.stopPropagation()
         }}
       />

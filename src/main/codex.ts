@@ -1,21 +1,30 @@
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { app, shell } from 'electron'
 import { getSettings } from './settings'
-import { inTerminal, quote, withProxy } from './claude'
-
-const run = promisify(execFile)
+import { inTerminal, withProxy } from './claude'
+import { findOnPath, IS_WIN, spawnCli } from './platform'
 
 /*
- * ChatGPT goes through the user's own Codex CLI, signed in with their ChatGPT account; the ChatGPT desktop app
- * ships one. Shiori talks to its app-server over stdio (JSON-RPC, one message per line) and never sees a token.
+ * ChatGPT goes through the user's own Codex CLI, signed in with their ChatGPT account; on macOS the ChatGPT desktop
+ * app also ships one. Shiori talks to its app-server over stdio (JSON-RPC, one message per line) and never sees a token.
  */
 
-const DESKTOP = ['/Applications/ChatGPT.app', join(homedir(), 'Applications/ChatGPT.app')].map((a) => join(a, 'Contents/Resources/codex-cli/bin/codex'))
-const CANDIDATES = ['/opt/homebrew/bin/codex', '/usr/local/bin/codex', join(homedir(), '.local/bin/codex'), join(homedir(), '.npm-global/bin/codex')]
+const DESKTOP = IS_WIN
+  ? []
+  : ['/Applications/ChatGPT.app', join(homedir(), 'Applications/ChatGPT.app')].map((a) => join(a, 'Contents/Resources/codex-cli/bin/codex'))
+const CANDIDATES = IS_WIN
+  ? [
+      join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'npm', 'codex.cmd'),
+      join(homedir(), '.local', 'bin', 'codex.exe'),
+      join(homedir(), '.cargo', 'bin', 'codex.exe'),
+      join(homedir(), '.npm-global', 'codex.cmd'),
+      join(homedir(), 'scoop', 'shims', 'codex.exe'),
+      join(homedir(), 'scoop', 'shims', 'codex.cmd')
+    ]
+  : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex', join(homedir(), '.local/bin/codex'), join(homedir(), '.npm-global/bin/codex')]
 
 let found: string | undefined
 
@@ -25,13 +34,7 @@ export async function findCodex(): Promise<string | undefined> {
   if (found && existsSync(found)) return found
   found = CANDIDATES.find((p) => existsSync(p))
   if (!found) {
-    try {
-      const { stdout } = await run('/bin/zsh', ['-lc', 'command -v codex'], { timeout: 8000 })
-      const p = stdout.trim().split('\n').pop()
-      if (p && p.startsWith('/') && existsSync(p)) found = p
-    } catch {
-      /* not on PATH */
-    }
+    found = await findOnPath('codex')
   }
   found ??= DESKTOP.find((p) => existsSync(p))
   return found
@@ -47,7 +50,7 @@ export async function openCodexLogin(): Promise<void> {
     if (!r?.authUrl) throw new Error('no sign-in link')
     await shell.openExternal(r.authUrl)
   } catch {
-    await inTerminal(`${quote((await findCodex()) || 'codex')} login`)
+    await inTerminal({ bin: (await findCodex()) || 'codex', args: ['login'] })
   }
 }
 
@@ -64,7 +67,7 @@ class Client {
   constructor(path: string) {
     // The user's own Codex setup stays theirs: no apps, plugins or memories in Shiori's threads.
     const args = ['app-server', '-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'features.memories=false']
-    this.child = spawn(path, args, { env: withProxy({ ...process.env }), stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawnCli(path, args, { env: withProxy({ ...process.env }), stdio: ['pipe', 'pipe', 'pipe'] })
     let out = ''
     this.child.stdout.setEncoding('utf8')
     this.child.stdout.on('data', (chunk: string) => {
@@ -256,7 +259,16 @@ function activities(item: any): Activity[] {
 }
 
 /** In place of Codex's own instructions, which are written for programming work. */
-const SHIORI_BASE = `You work inside Shiori, a paper reader on its owner's Mac, on one task Shiori hands you. Nobody watches you
+const SHIORI_BASE = IS_WIN
+  ? `You work inside Shiori, a paper reader on its owner's Windows PC, on one task Shiori hands you. Nobody watches you
+work, so don't say what you are about to do or report progress along the way: do the task, then give the final answer
+it asks for.
+
+Your tools: the shell, for reading and searching files in the current folder (PowerShell commands such as Get-Content, Select-String, Get-ChildItem, or rg if available);
+view_image, for looking at an image file; apply_patch, for creating and editing files when the task lets you write;
+web search when it is on, which can also open a page and find text in it. The shell has no network, and it is not for
+writing files: never create or change a file with a shell command, a heredoc or a script. Use apply_patch.`
+  : `You work inside Shiori, a paper reader on its owner's Mac, on one task Shiori hands you. Nobody watches you
 work, so don't say what you are about to do or report progress along the way: do the task, then give the final answer
 it asks for.
 

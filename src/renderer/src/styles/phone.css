@@ -84,7 +84,7 @@
   right: 26px;
   display: flex;
   align-items: center;
-  font-family: -apple-system, 'PingFang SC', sans-serif;
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', sans-serif;
   font-size: 14.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;

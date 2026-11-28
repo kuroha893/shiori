@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react'
 import type { Settings } from '../../../shared/types'
 import { PROVIDERS, PROVIDER_NAMES, type Provider, type ServiceStatus } from '../../../shared/models'
 import { api } from '../api'
+import { isWin } from '../lib/platform'
 import brand from '../assets/brand.png'
 import { ContactAvatar, ringStyle, useContacts } from './Chrome'
 import { ServiceLogo } from './ServiceLogo'
-import { CHATGPT_DOWNLOAD, FISH_KEYS, FISH_SIGNUP, installClaudeCode, KeyInput, LinkButton, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
+import { CHATGPT_DOWNLOAD, FISH_KEYS, FISH_SIGNUP, installClaudeCode, installCodexCli, KeyInput, LinkButton, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
 
 /*
  * The first time Shiori opens: connect one model service, then, if you like, Fish Audio for the voices. Leaving
@@ -19,7 +20,7 @@ function status(p: Provider, s: ServiceStatus): ReactNode {
   if (p === 'claude') return s.claude.state === 'ready' ? <Pill ok>已连接</Pill> : s.claude.state === 'signedOut' ? <Pill>未登录</Pill> : <Pill>需要安装 Claude Code</Pill>
   if (p === 'openai') {
     if (s.openai.state === 'ready') return <Pill ok>已连接{s.openai.via === 'desktop' ? ' · 桌面版' : ''}</Pill>
-    return s.openai.state === 'signedOut' ? <Pill>未登录</Pill> : <Pill>需要安装 ChatGPT 桌面版</Pill>
+    return s.openai.state === 'signedOut' ? <Pill>未登录</Pill> : <Pill>{isWin ? '需要安装 Codex CLI' : '需要安装 ChatGPT 桌面版'}</Pill>
   }
   return s.deepseek.state === 'ready' ? <Pill ok>已连接</Pill> : s.claude.state === 'missing' ? <Pill>需要安装 Claude Code</Pill> : null
 }
@@ -54,6 +55,13 @@ function Setup({ p, s, onStatus }: { p: Provider; s: ServiceStatus; onStatus: (s
           <button className="btn primary sm" onClick={() => api.serviceLogin('openai')}>
             登录
           </button>
+        </>
+      )
+    if (isWin)
+      return (
+        <>
+          <Lead>ChatGPT 通过 Codex CLI 运行，先用 npm 装上它。</Lead>
+          <Steps steps={installCodexCli({ title: <Waiting>装好后这里会自动检测到，再用你的 ChatGPT 账号登录</Waiting> })} />
         </>
       )
     return (
@@ -110,7 +118,7 @@ function ModelStep(props: { settings: Settings; services?: ServiceStatus; onServ
       <div className="welcome-foot">
         <div className="welcome-lib">
           <span>论文会放在</span>
-          <code title={props.settings.libraryPath}>{props.settings.libraryPath.replace(/^\/Users\/[^/]+/, '~')}</code>
+          <code title={props.settings.libraryPath}>{props.settings.libraryPath.replace(/^(?:\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~')}</code>
           <button className="link" onClick={async () => props.onLibraryChosen(await api.chooseLibrary())}>
             更改
           </button>

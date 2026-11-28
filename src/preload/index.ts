@@ -13,6 +13,7 @@ const on = <T>(channel: string, fn: (v: T) => void) => {
 }
 
 const api = {
+  platform: process.platform,
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: Partial<Settings>) => ipcRenderer.invoke('settings:set', patch),
   chooseLibrary: () => ipcRenderer.invoke('settings:chooseLibrary'),
