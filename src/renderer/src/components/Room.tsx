@@ -20,7 +20,15 @@ const WEEK = '日一二三四五六'
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-export function Room(props: { papers: PaperMeta[]; onOpenPaper: (id: string) => void; onAction: (n: SystemNotice) => void; /** the owner wants the wallpaper here */ wall: boolean }) {
+export function Room(props: {
+  papers: PaperMeta[]
+  onOpenPaper: (id: string) => void
+  onAction: (n: SystemNotice) => void
+  /** the owner wants the wallpaper here */
+  wall: boolean
+  /** the contacts are switched on */
+  contacts: boolean
+}) {
   const { papers } = props
   const [view, setView] = useState<RoomView>()
   const [drawer, setDrawer] = useState<DrawerState>('closed')
@@ -110,7 +118,7 @@ export function Room(props: { papers: PaperMeta[]; onOpenPaper: (id: string) => 
         {page === 'read' ? <Reading view={view} papers={papers} onOpen={props.onOpenPaper} /> : <Journal papers={papers} onOpen={props.onOpenPaper} />}
       </Drawer>
 
-      <PhoneDock papers={papers} open={phone} onOpen={setPhone} onAction={props.onAction} />
+      <PhoneDock papers={papers} contacts={props.contacts} open={phone} onOpen={setPhone} onAction={props.onAction} />
 
       {menu && <Menu {...menu} onClose={() => setMenu(undefined)} />}
     </div>

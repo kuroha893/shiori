@@ -35,6 +35,7 @@ const defaults: Settings = {
   wallpaperBlur: 24,
   readingBlur: 24,
   readingWall: 'sheet',
+  contactsEnabled: true,
   mutedContacts: []
 }
 
@@ -63,6 +64,9 @@ export function getSettings(): Settings {
   }
   return cache!
 }
+
+/** Whether the contacts are switched on: they write, take calls and stand on the desktop only then. */
+export const contactsOn = (): boolean => getSettings().contactsEnabled !== false
 
 export function saveSettings(patch: Partial<Settings>): Settings {
   cache = { ...getSettings(), ...patch }

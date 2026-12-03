@@ -240,7 +240,7 @@ export function Library(props: {
       onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
       onDrop={onDrop}
     >
-      {space !== 'room' && <PhoneLauncher papers={papers} onAction={phoneAction} />}
+      {space !== 'room' && <PhoneLauncher papers={papers} contacts={settings.contactsEnabled} onAction={phoneAction} />}
       <header className="topbar drag">
         {space === 'lib' && <ShelfSearch left={shelfLeft} query={query} onQuery={setQuery} />}
         {space === 'conf' && <div className="lib-bar-slot" ref={setConfSearch} />}
@@ -270,7 +270,7 @@ export function Library(props: {
 
       <div className="lib-body">
       {space === 'room' ? (
-        <Room papers={papers} wall={settings.wallpaperIn.includes('room')} onOpenPaper={props.onOpen} onAction={phoneAction} />
+        <Room papers={papers} wall={settings.wallpaperIn.includes('room')} contacts={settings.contactsEnabled} onOpenPaper={props.onOpen} onAction={phoneAction} />
       ) : space === 'conf' ? (
         <Conferences key={confStart ? `${confStart.conf}/${confStart.year}` : 'home'} start={confStart} searchSlot={confSearch} overview={overview} library={papers} ready={ready} onOpenPaper={props.onOpen} toast={toast} />
       ) : (
