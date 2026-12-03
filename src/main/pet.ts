@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PetState } from '../shared/types'
 import { shippedFile } from './shippedContacts'
-import { getSettings, saveSettings } from './settings'
+import { contactsOn, getSettings, saveSettings } from './settings'
 
 /* The desktop character. A contact has one if their shipped folder has a pet/ page. */
 
@@ -100,7 +100,7 @@ export const petBounds = () => win?.getBounds()
 
 /** Call this contact, hanging up on anyone else first; nothing changes if they are already on the line. */
 export function callWith(id: string): void {
-  if (contact === id) return
+  if (contact === id || !contactsOn()) return
   closePet()
   contact = id
   syncPet()
@@ -123,7 +123,8 @@ export function initPet(onChange: (state: PetState) => void, onMoved: () => void
   ipcMain.handle('pet:toggle', (_e, id: string) => {
     const hangUpOnly = contact === id
     closePet()
-    if (!hangUpOnly) {
+    // With the contacts switched off, the button can only hang up.
+    if (!hangUpOnly && contactsOn()) {
       contact = id
       syncPet()
       notify(petState())

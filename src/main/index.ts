@@ -22,7 +22,7 @@ import { contactAsset, initContacts } from './contacts'
 import { initConferences, markFile } from './conferences'
 import { initOpenReview } from './openreview'
 import { initRoom, wallpaperFile } from './room'
-import { initPhone, phoneLibraryChanged, phonePaper } from './phone'
+import { initPhone, phoneContactsChanged, phoneLibraryChanged, phonePaper } from './phone'
 import { closeNowPlaying, initNowPlaying } from './nowplaying'
 import { IS_MAC, IS_WIN } from './platform'
 
@@ -133,7 +133,12 @@ function registerIpc(): void {
     const s = saveSettings(patch)
     if ('theme' in patch) syncWindowChrome()
     if ('petShown' in patch) syncPet()
-    if ('processModel' in patch || 'chatModel' in patch || 'callModel' in patch) void readQuota(false)
+    if ('contactsEnabled' in patch) {
+      // Switched off: whoever is on the line hangs up, and the phone drops their conversations.
+      if (!s.contactsEnabled) closePet()
+      phoneContactsChanged()
+    }
+    if ('processModel' in patch || 'chatModel' in patch || 'callModel' in patch || 'contactsEnabled' in patch) void readQuota(false)
     if (patch.libraryPath) {
       lib.ensureLibrary()
       loadGlossary()

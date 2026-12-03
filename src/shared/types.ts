@@ -282,6 +282,8 @@ export interface Settings {
   readingWall: 'sheet' | 'full'
   /** Whether the welcome page has been through, or skipped */
   welcomed?: boolean
+  /** The contacts as a whole: off, nobody writes, calls or stands on the desktop, and their places in the app are hidden */
+  contactsEnabled: boolean
   /** The contact last called */
   roomContact?: string
   /** Conversations in Shiori Talk that write without lighting a badge */

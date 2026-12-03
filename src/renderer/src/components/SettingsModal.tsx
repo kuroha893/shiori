@@ -192,7 +192,7 @@ export function SettingsModal(props: {
             </div>
           </div>
           {picker('问答默认', 'chat')}
-          {picker('通话模型', 'call')}
+          {s.contactsEnabled && picker('通话模型', 'call')}
         </div>
       </section>
 
@@ -322,28 +322,51 @@ export function SettingsModal(props: {
 
       <section className="set-section">
         <h3>联系人</h3>
-        <ContactsList petShown={s.petShown} onPetShown={(petShown) => props.onChange({ petShown })} toast={props.toast} />
-      </section>
-
-      <section className="set-section">
-        <h3>声音</h3>
         <div className="set-rows">
           <div className="set-row">
-            <label>Fish Audio 密钥</label>
-            <input className="input" type="password" spellCheck={false} value={s.fishKey} onChange={(e) => props.onChange({ fishKey: e.target.value.trim() })} />
-          </div>
-          <div className="set-row">
-            <label>声音模型</label>
+            <label>联系人功能</label>
             <div className="seg">
-              {['s2.1-pro', 's2.1-pro-free', 'drama-3'].map((m) => (
-                <button key={m} className={s.fishModel === m ? 'on' : ''} onClick={() => props.onChange({ fishModel: m })}>
-                  {m}
+              {(
+                [
+                  [true, '开启'],
+                  [false, '关闭']
+                ] as const
+              ).map(([v, label]) => (
+                <button key={label} className={s.contactsEnabled === v ? 'on' : ''} onClick={() => props.onChange({ contactsEnabled: v })}>
+                  {label}
                 </button>
               ))}
             </div>
           </div>
+          {s.contactsEnabled ? (
+            <ContactsList petShown={s.petShown} onPetShown={(petShown) => props.onChange({ petShown })} toast={props.toast} />
+          ) : (
+            <div className="set-hint faint">关闭后，联系人不再发消息、不能通话，也不会出现在手机和桌面上。已有的联系人和聊天记录都会保留，重新开启即可恢复。</div>
+          )}
         </div>
       </section>
+
+      {s.contactsEnabled && (
+        <section className="set-section">
+          <h3>声音</h3>
+          <div className="set-rows">
+            <div className="set-row">
+              <label>Fish Audio 密钥</label>
+              <input className="input" type="password" spellCheck={false} value={s.fishKey} onChange={(e) => props.onChange({ fishKey: e.target.value.trim() })} />
+            </div>
+            <div className="set-row">
+              <label>声音模型</label>
+              <div className="seg">
+                {['s2.1-pro', 's2.1-pro-free', 'drama-3'].map((m) => (
+                  <button key={m} className={s.fishModel === m ? 'on' : ''} onClick={() => props.onChange({ fishModel: m })}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="set-section">
         <h3>术语表</h3>

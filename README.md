@@ -40,7 +40,7 @@ article you can read, annotate and ask questions about.
   be imported once you sign in.
 - **Contacts** – keep a favourite character on the line while you read. They chat with you by voice, with Chinese
   subtitles, and tell you when a paper is ready. Personality, picture and voice are all yours to set. Voices need
-  your own Fish Audio key.
+  your own Fish Audio key. Not for you? One switch in Settings turns all of it off.
 - **Glossary** – your preferred translations of terms, used for every paper.
 - **Themes and fonts** – light, dark and sepia; any installed font for the interface.
 

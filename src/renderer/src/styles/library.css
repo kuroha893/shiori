@@ -532,6 +532,11 @@ input.bare::placeholder {
   color: hsl(var(--muted-foreground));
   font-size: 13px;
 }
+/* a line under a setting, saying what it does */
+.set-hint {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
 .set-contacts {
   flex: 1;
   min-width: 0;
