@@ -7,7 +7,7 @@ import { serviceExhausted, serviceSignedOut } from './phone'
 import { claudeEnv, findClaude } from './claude'
 import { codexRateLimits, onCodexRateLimits } from './codex'
 import { execCli } from './platform'
-import { getSettings } from './settings'
+import { contactsOn, getSettings } from './settings'
 
 /*
  * How much the owner has left on each connected service, for the status block in the top bar. Nothing here spends
@@ -112,10 +112,10 @@ async function readDeepseek(): Promise<ServiceQuota> {
 
 const READERS: Record<Provider, () => Promise<ServiceQuota>> = { claude: readClaude, openai: readCodex, deepseek: readDeepseek }
 
-/** The services picked for processing, chat or calls. */
+/** The services picked for processing, chat or calls (calls only while the contacts are on). */
 function inUse(): Provider[] {
   const s = getSettings()
-  return [...new Set([s.processModel, s.chatModel, s.callModel].map((m) => parseModel(m).provider))]
+  return [...new Set([s.processModel, s.chatModel, ...(contactsOn() ? [s.callModel] : [])].map((m) => parseModel(m).provider))]
 }
 
 /** Asked again while a read was under way, which may have started before whatever changed */

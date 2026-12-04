@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain, Notification } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { JournalDay, JournalPaper, PaperMeta, RoomView, StudyPlan, StudyState } from '../shared/types'
-import { getSettings } from './settings'
+import { contactsOn, getSettings } from './settings'
 import { listPapers, loadAnnotations, loadChat, readMeta, root } from './library'
 import { getContact } from './contacts'
 import { callActive, callEvent, setCallMood } from './call'
@@ -162,7 +162,8 @@ function studyNews(text: string): void {
   else if (Notification.isSupported()) new Notification({ title: 'Shiori', body: text }).show()
 }
 
-function startStudy(given: StudyPlan, withContact?: string): void {
+function startStudy(given: StudyPlan, asked?: string): void {
+  const withContact = contactsOn() ? asked : undefined
   const plan = validPlan(given)
   if (study || !plan) return
   writeJson(file('plan.json'), plan)

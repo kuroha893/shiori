@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { SYSTEM_THREAD, type PaperMeta, type PhoneConversation, type PhoneItem, type PhoneThread, type PhoneView, type RoomNote, type SystemNotice } from '../shared/types'
 import { PROVIDER_NAMES, modelLabel, type ModelUse, type Provider } from '../shared/models'
-import { getSettings, saveSettings } from './settings'
+import { contactsOn, getSettings, saveSettings } from './settings'
 import { root } from './library'
 import { contactDir, getContact, loadContacts } from './contacts'
 import { modelFor, onModelSwap, runAgent } from './ai'
@@ -202,7 +202,7 @@ const writing = new Set<string>()
 /** She writes one message: about her day, or a reaction to what the owner just did. */
 async function writeNote(id: string, moments: { at: string; text: string }[]): Promise<void> {
   const person = getContact(id)
-  if (!person || writing.has(id)) return
+  if (!person || writing.has(id) || !contactsOn()) return
   writing.add(id)
   try {
     const memoryFile = join(contactDir(id), 'memory.md')
@@ -238,7 +238,7 @@ async function writeNote(id: string, moments: { at: string; text: string }[]): P
 let away = { since: 0, lasted: 0 }
 
 async function dayNotes(): Promise<void> {
-  if (away.lasted < DAY_NOTE_AFTER) return
+  if (away.lasted < DAY_NOTE_AFTER || !contactsOn()) return
   away.lasted = 0
   for (const [rank, id] of ranked().entries()) {
     if (writtenToday() >= DAILY_CAP) return
@@ -256,7 +256,7 @@ let momentTimer: NodeJS.Timeout | undefined
 
 /** Something the owner did while no call was open; the closest contact may react to it in a message. */
 function addMoment(text: string): void {
-  if (callActive()) return
+  if (callActive() || !contactsOn()) return
   moments.push({ at: new Date().toISOString(), text })
   clearTimeout(momentTimer)
   momentTimer = setTimeout(() => void react(), MOMENT_QUIET)
@@ -310,7 +310,8 @@ export function phoneView(): PhoneView {
   // On the home screen only what still matters: a condition that is over doesn't take the spot.
   const liveNotice = [...list].reverse().find((n) => !n.done)
   if (liveNotice) latest = { thread: SYSTEM_THREAD, at: liveNotice.at, notice: liveNotice }
-  for (const c of loadContacts()) {
+  // With the contacts switched off, only the app's own conversation is left; what they wrote stays on disk for later.
+  for (const c of contactsOn() ? loadContacts() : []) {
     const notes = notesOf(c.id)
     const note = notes[notes.length - 1]
     const call = callsOf(c.id).sort((a, b) => a.at.localeCompare(b.at)).pop()
@@ -370,6 +371,9 @@ function changed(): void {
   clearTimeout(pushTimer)
   pushTimer = setTimeout(() => send('phone:changed', phoneView()), 50)
 }
+
+/** The contacts were switched on or off: their conversations come or go. */
+export const phoneContactsChanged = (): void => changed()
 
 /** Another library: its notices are read afresh. */
 export function phoneLibraryChanged(): void {

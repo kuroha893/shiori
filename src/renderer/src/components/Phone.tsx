@@ -222,9 +222,18 @@ function usePointerLight(...parts: React.RefObject<HTMLElement | null>[]) {
   }, [])
 }
 
-export function Phone(props: { papers: PaperMeta[]; onAction: (n: SystemNotice) => void; onClose: () => void; className?: string; style?: React.CSSProperties }) {
+export function Phone(props: {
+  papers: PaperMeta[]
+  /** the contacts are switched on; off, the phone is the app's notices and 番茄钟 alone */
+  contacts: boolean
+  onAction: (n: SystemNotice) => void
+  onClose: () => void
+  className?: string
+  style?: React.CSSProperties
+}) {
   const view = usePhone()
-  const contacts = useContacts()
+  const everyone = useContacts()
+  const contacts = props.contacts ? everyone : []
   const [screen, setScreen] = useState<Screen>({ app: 'home' })
   const box = useRef<HTMLDivElement>(null)
   const spec = useRef<HTMLElement>(null)
@@ -235,6 +244,11 @@ export function Phone(props: { papers: PaperMeta[]; onAction: (n: SystemNotice) 
   usePointerLight(spec, bevel)
   const home = () => setScreen({ app: 'home' })
   const open = (id: string) => setScreen({ app: 'thread', id })
+  // Switched off while a contact's conversation or list is open: back to the messages.
+  useEffect(() => {
+    if (props.contacts) return
+    setScreen((s) => ((s.app === 'thread' && s.id !== SYSTEM_THREAD) || (s.app === 'talk' && s.tab === 'people') ? { app: 'talk', tab: 'msgs' } : s))
+  }, [props.contacts])
   return (
     <div className={`ph ${props.className ?? ''}`} style={props.style} ref={box}>
       <div className="ph-ground" />
@@ -242,7 +256,7 @@ export function Phone(props: { papers: PaperMeta[]; onAction: (n: SystemNotice) 
       {screen.app === 'home' ? (
         <Home view={view} contacts={contacts} papers={props.papers} onOpen={open} onApp={(app) => setScreen(app === 'talk' ? { app: 'talk', tab: 'msgs' } : { app: 'pomodoro' })} onAction={props.onAction} />
       ) : screen.app === 'talk' ? (
-        <Talk view={view} contacts={contacts} tab={screen.tab} onTab={(tab) => setScreen({ app: 'talk', tab })} onOpen={open} onClose={home} />
+        <Talk view={view} contacts={contacts} people={props.contacts} tab={screen.tab} onTab={(tab) => setScreen({ app: 'talk', tab })} onOpen={open} onClose={home} />
       ) : screen.app === 'thread' ? (
         <Thread
           key={screen.id}
@@ -355,7 +369,16 @@ function AppBar(props: { children: ReactNode; className?: string }) {
   return <div className={`ph-bar ${props.className ?? ''}`}>{props.children}</div>
 }
 
-function Talk(props: { view?: PhoneView; contacts: Contact[]; tab: 'msgs' | 'people'; onTab: (t: 'msgs' | 'people') => void; onOpen: (id: string) => void; onClose: () => void }) {
+function Talk(props: {
+  view?: PhoneView
+  contacts: Contact[]
+  /** the 联系人 tab is there: the contacts are switched on */
+  people: boolean
+  tab: 'msgs' | 'people'
+  onTab: (t: 'msgs' | 'people') => void
+  onOpen: (id: string) => void
+  onClose: () => void
+}) {
   const { view, contacts } = props
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] }>()
   const byId = new Map((view?.conversations ?? []).map((c) => [c.id, c]))
@@ -381,12 +404,14 @@ function Talk(props: { view?: PhoneView; contacts: Contact[]; tab: 'msgs' | 'peo
       </AppBar>
       <div className="ph-talk-body">
         <div className="ph-rail">
-          <button className={props.tab === 'people' ? 'on' : ''} aria-label="联系人" onClick={() => props.onTab('people')}>
-            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="8" r="4" fill="currentColor" />
-              <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z" fill="currentColor" />
-            </svg>
-          </button>
+          {props.people && (
+            <button className={props.tab === 'people' ? 'on' : ''} aria-label="联系人" onClick={() => props.onTab('people')}>
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" fill="currentColor" />
+                <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z" fill="currentColor" />
+              </svg>
+            </button>
+          )}
           <button className={props.tab === 'msgs' ? 'on' : ''} aria-label="消息" onClick={() => props.onTab('msgs')}>
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M12 3.5c-5 0-9 3.4-9 7.6 0 2.4 1.3 4.6 3.4 6-.2 1.2-.8 2.3-1.8 3.1 1.9 0 3.5-.7 4.7-1.8.9.2 1.8.3 2.7.3 5 0 9-3.4 9-7.6S17 3.5 12 3.5z" />
@@ -662,7 +687,7 @@ const SHADOW = '0 34px 60px -24px rgb(10 14 26 / 0.38), 0 0 0 0.5px rgb(0 0 0 / 
 const NO_SHADOW = '0 34px 60px -24px rgb(10 14 26 / 0), 0 0 0 0.5px rgb(0 0 0 / 0)'
 
 /** 书库 and 会议: the green ring at the bottom right, with what is unread; the phone springs out of it and back in. */
-export function PhoneLauncher(props: { papers: PaperMeta[]; onAction: (n: SystemNotice) => void }) {
+export function PhoneLauncher(props: { papers: PaperMeta[]; contacts: boolean; onAction: (n: SystemNotice) => void }) {
   const view = usePhone()
   const call = useCall()
   const [open, setOpen] = useState(false)
@@ -736,6 +761,7 @@ export function PhoneLauncher(props: { papers: PaperMeta[]; onAction: (n: System
         <Phone
           className="ph-pop"
           papers={props.papers}
+          contacts={props.contacts}
           onAction={(n) => {
             close()
             props.onAction(n)
@@ -756,7 +782,7 @@ export function PhoneLauncher(props: { papers: PaperMeta[]; onAction: (n: System
 const NEAR = 90
 
 /** 大厅: the phone waits at the right edge, a strip of it showing; near the edge it leans out, a click brings it in. */
-export function PhoneDock(props: { papers: PaperMeta[]; open: boolean; onOpen: (open: boolean) => void; onAction: (n: SystemNotice) => void }) {
+export function PhoneDock(props: { papers: PaperMeta[]; contacts: boolean; open: boolean; onOpen: (open: boolean) => void; onAction: (n: SystemNotice) => void }) {
   const view = usePhone()
   const [near, setNear] = useState(false)
   useEffect(() => {
@@ -779,6 +805,7 @@ export function PhoneDock(props: { papers: PaperMeta[]; open: boolean; onOpen: (
     >
       <Phone
         papers={props.papers}
+        contacts={props.contacts}
         onAction={(n) => {
           props.onOpen(false)
           props.onAction(n)
