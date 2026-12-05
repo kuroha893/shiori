@@ -60,7 +60,7 @@ export function Library(props: {
       setPlace('later')
       return setSpace('lib')
     }
-    if (a.kind === 'login') return a.provider === 'deepseek' ? props.onOpenSettings() : void api.serviceLogin(a.provider)
+    if (a.kind === 'login') return a.provider === 'deepseek' || a.provider === 'gemini' ? props.onOpenSettings() : void api.serviceLogin(a.provider)
     if (a.kind === 'openreview') return void api.openReviewSignIn()
     if (a.kind === 'settings') return props.onOpenSettings()
     if (a.kind === 'retry') return void api.phoneAct(n.id)
@@ -345,7 +345,7 @@ export function Library(props: {
               <Icon name="sparkles" size={18} />
               <div>
                 <b>还没有接入模型服务</b>
-                <span className="muted">转写、翻译和问答需要 Claude、ChatGPT 或 DeepSeek 中的一个。点这里完成设置。</span>
+                <span className="muted">转写、翻译和问答需要 Claude、ChatGPT、DeepSeek 或 Gemini 中的一个。点这里完成设置。</span>
               </div>
               <Icon name="next" />
             </button>

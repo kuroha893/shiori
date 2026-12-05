@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import type { Provider } from '../shared/models'
 import type { Task, TaskAction, TaskKind, TaskList } from '../shared/types'
 import { root } from './library'
 
@@ -13,6 +14,11 @@ import { root } from './library'
  * The queue stops when the owner says so, at once (the task goes back to the head, and starts over later) or once the
  * running task is done. Failed tasks wait until the owner retries or removes them. Kept in <library>/tasks.json, so a
  * quit picks up where it was; a task cut off by quitting starts over.
+ *
+ * A task turned away because its service's allowance is gone hasn't failed: it goes back to the head, keeping what it
+ * wrote, and the queue waits for that service. It goes on when a run of that service works again, at the time the
+ * service said it comes back, when the owner picks another model or presses 继续, or else tries again after a while,
+ * waiting longer each time.
  */
 
 export interface TaskContext {
@@ -43,6 +49,20 @@ export class TaskError extends Error {
   }
 }
 
+/** The service a task needs has no allowance left: the task waits instead of failing. */
+export class OutOfAllowance extends Error {
+  constructor(
+    message: string,
+    readonly provider: Provider,
+    readonly until?: number
+  ) {
+    super(message)
+  }
+}
+
+/** How long to wait before trying again when the service didn't say when it comes back, by how often it has refused. */
+const RETRY_MIN = [5, 15, 30, 60]
+
 const runners = new Map<TaskKind, Runner>()
 let queue: Task[] = []
 let failed: Task[] = []
@@ -57,6 +77,10 @@ interface Running {
   stoppedNow?: boolean
 }
 let running: Running | undefined
+/** The service the queue waits on; `until` only when the service said */
+let held: { provider: Provider; until?: number; timer: NodeJS.Timeout } | undefined
+/** Refusals in a row from one service, so the waits grow */
+let refusals: { provider: Provider; n: number } | undefined
 /** Callers waiting on one task's result (the venue lookup the owner asked for) */
 const waiting = new Map<string, (v: unknown) => void>()
 let notify: (list: TaskList) => void = () => {}
@@ -81,8 +105,42 @@ export function taskList(): TaskList {
     queue: queue.map(strip),
     failed: failed.map(strip),
     paused,
-    stopAfter
+    stopAfter,
+    ...(held ? { waiting: { provider: held.provider, ...(held.until ? { until: held.until } : {}) } } : {})
   }
+}
+
+/** Hold the queue for a service until it is likely back. */
+function hold(provider: Provider, until?: number): void {
+  if (held) clearTimeout(held.timer)
+  const n = refusals?.provider === provider ? refusals.n + 1 : 0
+  refusals = { provider, n }
+  const known = until && until > Date.now()
+  const ms = known ? until - Date.now() + 30_000 : RETRY_MIN[Math.min(n, RETRY_MIN.length - 1)] * 60_000
+  held = { provider, ...(known ? { until } : {}), timer: setTimeout(letGo, ms) }
+}
+
+/** Stop waiting and try the queue again. */
+function letGo(): void {
+  if (!held) return
+  clearTimeout(held.timer)
+  held = undefined
+  changed(true)
+  pump()
+}
+
+/** The service the queue waits on said when it comes back (a read of its allowance). */
+export function allowanceUntil(provider: Provider, until: number): void {
+  if (held?.provider !== provider || held.until === until) return
+  clearTimeout(held.timer)
+  held = { provider, until, timer: setTimeout(letGo, Math.max(30_000, until - Date.now() + 30_000)) }
+  changed(true)
+}
+
+/** A service works again (any service when not given: the owner picked another model), so the queue goes on. */
+export function allowanceBack(provider?: Provider): void {
+  if (provider && refusals?.provider === provider) refusals = undefined
+  if (held && (!provider || held.provider === provider)) letGo()
 }
 
 let changedTimer: NodeJS.Timeout | undefined
@@ -112,6 +170,8 @@ export function loadTasks(extra: { paper: string; kind: TaskKind }[], paperExist
     running = undefined
   }
   for (const [key] of waiting) settle(key, undefined)
+  if (held) clearTimeout(held.timer)
+  held = undefined
   queue = []
   failed = []
   paused = stopAfter = false
@@ -178,7 +238,7 @@ function drop(t: Task): void {
 }
 
 function pump(): void {
-  if (running || paused || !queue.length) return
+  if (running || paused || held || !queue.length) return
   const task = queue.shift()!
   const runner = runners.get(task.kind)
   if (!runner) return pump()
@@ -204,6 +264,15 @@ function pump(): void {
     .catch((e) => {
       if (r.stoppedNow) return
       if (abort.signal.aborted) return settle(task.key, undefined)
+      if (e instanceof OutOfAllowance) {
+        // Back to the head, as the kind it had got to; a caller waiting on it keeps waiting.
+        const back = { ...task, kind: r.requeue }
+        queue.unshift(back)
+        if (back.kind !== task.kind) settle(task.key, undefined)
+        runners.get(back.kind)?.queued?.(back.paper)
+        hold(e.provider, e.until)
+        return
+      }
       const kind = e instanceof TaskError ? e.kind : task.kind
       failed.push({ key: task.key, paper: task.paper, kind, error: String(e?.message || e).slice(0, 300) })
       settle(task.key, undefined)
@@ -244,6 +313,11 @@ export function taskAction(a: TaskAction): void {
       break
     case 'resume':
       paused = false
+      // 继续 while waiting on a service: try it now
+      if (held) {
+        clearTimeout(held.timer)
+        held = undefined
+      }
       break
     case 'clear':
       queue.splice(0).forEach(drop)
@@ -278,7 +352,11 @@ export function taskAction(a: TaskAction): void {
       break
     }
   }
-  if (!queue.length && !running) paused = false
+  if (!queue.length && !running) {
+    paused = false
+    if (held) clearTimeout(held.timer)
+    held = undefined
+  }
   changed(true)
   pump()
 }
@@ -297,7 +375,11 @@ export function cancelTasks(paper: string, kinds: TaskKind[] = ['process', 'guid
 export function forgetPaper(paper: string): void {
   cancelTasks(paper, ['process', 'guide', 'venue', 'appendix'])
   failed = failed.filter((t) => t.paper !== paper)
-  if (!queue.length && !running) paused = false
+  if (!queue.length && !running) {
+    paused = false
+    if (held) clearTimeout(held.timer)
+    held = undefined
+  }
   changed(true)
 }
 

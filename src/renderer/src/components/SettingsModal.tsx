@@ -9,7 +9,7 @@ import { GlossaryList } from './GlossaryList'
 import { FontPicker } from './FontPicker'
 import { Icon } from './Icon'
 import { ModelPicker } from './ModelPicker'
-import { CHATGPT_DOWNLOAD, installClaudeCode, installCodexCli, KeyInput, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
+import { CHATGPT_DOWNLOAD, GEMINI_KEYS, installClaudeCode, installCodexCli, installGeminiCli, KeyInput, LinkButton, Pill, saveDeepseekKey, saveGeminiKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
 
 /** The OpenReview account conference papers download through: signing in happens on OpenReview's own page. */
 function OpenReviewRow() {
@@ -65,7 +65,60 @@ const InstallCodexCli = () => (
   </div>
 )
 
-function Services({ services, onStatus }: { services?: ServiceStatus; onStatus: (s: ServiceStatus) => void }) {
+/** Gemini runs in Gemini CLI with the owner's key; while its install steps are open, keep looking for it. */
+function GeminiRow({ services, onStatus, refresh }: { services: ServiceStatus; onStatus: (s: ServiceStatus) => void; refresh: (fresh?: boolean) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const { gemini } = services
+  const missing = gemini.state === 'missing'
+  useEffect(() => {
+    if (!installing || !missing) return
+    const t = setInterval(() => refresh(true), 3000)
+    return () => clearInterval(t)
+  }, [installing, missing, refresh])
+  return (
+    <>
+      <div className="svc-row">
+        <span className="svc-name">Gemini</span>
+        <span className="svc-kind faint">API</span>
+        <span className="spacer" />
+        {gemini.state === 'ready' ? <Pill ok>已连接</Pill> : missing ? <Pill>未安装 Gemini CLI</Pill> : null}
+        {missing && !installing && (
+          <button className="btn sm" onClick={() => setInstalling(true)}>
+            安装
+          </button>
+        )}
+        {!editing && (
+          <button className="btn sm" onClick={() => setEditing(true)}>
+            {gemini.hasKey ? '更换 key' : '填写 key'}
+          </button>
+        )}
+      </div>
+      {missing && installing && (
+        <div className="svc-more">
+          <Steps steps={installGeminiCli({ title: <Waiting>装好后这里会自动检测到</Waiting> })} />
+        </div>
+      )}
+      {editing && (
+        <div className="svc-more">
+          <KeyInput
+            placeholder="AIza…"
+            save={saveGeminiKey((status) => {
+              setEditing(false)
+              onStatus(status)
+            })}
+            onCancel={() => setEditing(false)}
+          />
+          <div className="svc-link">
+            <LinkButton url={GEMINI_KEYS}>在 Google AI Studio 创建 key</LinkButton>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Services({ services, onStatus, refresh }: { services?: ServiceStatus; onStatus: (s: ServiceStatus) => void; refresh: (fresh?: boolean) => void }) {
   const [editingKey, setEditingKey] = useState(false)
   if (!services) return <div className="svc"><div className="svc-row faint">检查中…</div></div>
   const { claude, openai, deepseek } = services
@@ -137,6 +190,7 @@ function Services({ services, onStatus }: { services?: ServiceStatus; onStatus: 
           />
         </div>
       )}
+      <GeminiRow services={services} onStatus={onStatus} refresh={refresh} />
     </div>
   )
 }
@@ -174,7 +228,7 @@ export function SettingsModal(props: {
       <section className="set-section">
         <h3>模型选择</h3>
         <div className="set-rows">
-          <Services services={services} onStatus={props.onServices} />
+          <Services services={services} onStatus={props.onServices} refresh={props.refreshServices} />
           {picker('处理论文', 'process')}
           <div className="set-row">
             <label>附录</label>

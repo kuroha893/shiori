@@ -4,6 +4,7 @@ import { api, fileUrl } from '../api'
 import { Icon } from './Icon'
 import { PaperTitle } from './PaperText'
 import { Kept } from './Chrome'
+import { ServiceLogo } from './ServiceLogo'
 
 /*
  * The owner's AI tasks, like a music player's queue: a button in the top bar with the running task's progress, and a
@@ -265,13 +266,26 @@ function TaskPanel(props: { list: TaskList; papers: PaperMeta[]; onDrag: (on: bo
     const share = t.kind === 'process' ? byId.get(t.paper)?.kept : undefined
     return share !== undefined ? <Kept share={share} /> : undefined
   }
-  const resume = list.paused && !r && list.queue.length > 0
+  const waiting = !r && list.queue.length > 0 ? list.waiting : undefined
+  const resume = (list.paused || !!waiting) && !r && list.queue.length > 0
+  const at = (ms: number) => {
+    const d = new Date(ms)
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    return d.toDateString() === new Date().toDateString() ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`
+  }
   return (
     <div className="tq-pop">
       <div className="tq-head">
         <b>任务</b>
         <span className="tq-count">{(r ? 1 : 0) + list.queue.length || ''}</span>
         <span className="spacer" />
+        {waiting && (
+          <span className="tq-wait">
+            <ServiceLogo provider={waiting.provider} />
+            额度用完
+            {waiting.until && <em>{at(waiting.until)}</em>}
+          </span>
+        )}
         {r ? (
           <button className={`tq-cap ${list.stopAfter ? 'on' : ''}`} onClick={() => api.taskAct({ type: 'stopAfter', on: !list.stopAfter })}>
             <Hourglass size={14} running={list.stopAfter} />

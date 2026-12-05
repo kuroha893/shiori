@@ -1,9 +1,9 @@
 /*
  * Where the AI comes from. A model is chosen as "<provider>:<model>", e.g. "claude:opus", "openai:gpt-6-sol",
- * "deepseek:flash". Any connected service can serve any of the places a model is chosen.
+ * "deepseek:flash", "gemini:gemini-4-carbon". Any connected service can serve any of the places a model is chosen.
  */
 
-export type Provider = 'claude' | 'openai' | 'deepseek'
+export type Provider = 'claude' | 'openai' | 'deepseek' | 'gemini'
 
 /** Where a model is used; transcription needs one that can see page images. */
 export type ModelUse = 'process' | 'chat' | 'call'
@@ -16,9 +16,11 @@ export interface ModelOption {
   process: boolean
   /** Thinking levels it takes, least first; none when it has no choice */
   efforts?: string[]
+  /** Answers fast enough to be the first choice for calls when its service is the one connected */
+  quick?: boolean
 }
 
-export const PROVIDER_NAMES: Record<Provider, string> = { claude: 'Claude', openai: 'ChatGPT', deepseek: 'DeepSeek' }
+export const PROVIDER_NAMES: Record<Provider, string> = { claude: 'Claude', openai: 'ChatGPT', deepseek: 'DeepSeek', gemini: 'Gemini' }
 export const PROVIDERS = Object.keys(PROVIDER_NAMES) as Provider[]
 
 /** Thinking levels from least to most, named as the services name them. */
@@ -27,6 +29,8 @@ const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 /** DeepSeek reads medium and xhigh as high; its none can't be sent through Claude Code, which drops it. */
 export const DEEPSEEK_EFFORTS = ['low', 'high', 'max']
+/** The levels every Gemini model offered takes (Gemini 4 refuses minimal). */
+export const GEMINI_EFFORTS = ['low', 'medium', 'high']
 
 export const CLAUDE_MODELS = [
   { id: 'opus', name: 'Opus', process: true },
@@ -37,10 +41,19 @@ export const CLAUDE_MODELS = [
 /** DeepSeek Flash is the one DeepSeek model that reads images. */
 export const DEEPSEEK_MODELS = [{ id: 'flash', name: 'Flash', api: 'deepseek-flash', process: true }]
 
+/** Gemini models by their API ids, best for papers first; the ones a key can't use are left out. */
+export const GEMINI_MODELS = [
+  { id: 'gemini-4-carbon', name: '4 Carbon', process: true },
+  { id: 'gemini-4-neon', name: '4 Neon', process: true },
+  { id: 'gemini-4-hydrogen', name: '4 Hydrogen', process: true },
+  { id: 'gemini-3-flash-preview', name: '3 Flash', process: true, quick: true }
+]
+
 export interface ServiceStatus {
   claude: { state: 'missing' | 'signedOut' | 'ready'; version?: string; account?: string; path?: string }
   openai: { state: 'missing' | 'signedOut' | 'ready'; via?: 'desktop' | 'cli'; account?: string; path?: string }
   deepseek: { state: 'noKey' | 'needsClaudeCode' | 'ready' }
+  gemini: { state: 'missing' | 'noKey' | 'ready'; hasKey: boolean; version?: string; path?: string }
   /** Models of the connected services, in the order they are offered */
   models: ModelOption[]
 }
@@ -63,10 +76,10 @@ const gptName = (id: string) => id.split('-').map((s) => (s === 'gpt' ? 'GPT' : 
 export function modelName(value: string): string {
   const { provider, model } = parseModel(value)
   if (provider === 'openai') return gptName(model)
-  return (provider === 'claude' ? CLAUDE_MODELS : DEEPSEEK_MODELS).find((m) => m.id === model)?.name ?? model
+  return (provider === 'claude' ? CLAUDE_MODELS : provider === 'gemini' ? GEMINI_MODELS : DEEPSEEK_MODELS).find((m) => m.id === model)?.name ?? model
 }
 
-/** The full name: "Claude Opus", "GPT-6-Sol", "DeepSeek Flash". */
+/** The full name: "Claude Opus", "GPT-6-Sol", "DeepSeek Flash", "Gemini 4 Carbon". */
 export function modelLabel(value: string): string {
   const { provider } = parseModel(value)
   return provider === 'openai' ? modelName(value) : `${PROVIDER_NAMES[provider]} ${modelName(value)}`
@@ -93,5 +106,6 @@ export function pickModel(value: string, models: ModelOption[], use: ModelUse): 
   const v = normalizeModel(value)
   if (fits.some((m) => m.value === v)) return v
   const { provider } = parseModel(v)
-  return (fits.find((m) => m.provider === provider) ?? fits[0])?.value
+  const first = (list: ModelOption[]) => (use === 'call' ? (list.find((m) => m.quick) ?? list[0]) : list[0])
+  return (first(fits.filter((m) => m.provider === provider)) ?? first(fits.filter((m) => m.provider === fits[0]?.provider)))?.value
 }

@@ -12,8 +12,8 @@
 
 ![Shiori reading a paper](docs/reader.png)
 
-Shiori is a paper reader for macOS and Windows. Drop in a PDF or an arXiv link, and the AI you connect (Claude, ChatGPT or
-DeepSeek) transcribes and translates the whole paper in the background. It comes back as a typeset Chinese–English
+Shiori is a paper reader for macOS and Windows. Drop in a PDF or an arXiv link, and the AI you connect (Claude, ChatGPT,
+DeepSeek or Gemini) transcribes and translates the whole paper in the background. It comes back as a typeset Chinese–English
 article you can read, annotate and ask questions about.
 
 ## Features
@@ -29,7 +29,7 @@ article you can read, annotate and ask questions about.
   tables, formulas and images. Both export as Markdown.
 - **Ask about it** – select any passage to have it explained or translated, or chat about the paper. Each paper
   keeps its own conversation.
-- **Your choice of AI** – Claude or ChatGPT through your own subscription, or DeepSeek with an API key. Processing,
+- **Your choice of AI** – Claude or ChatGPT through your own subscription, or DeepSeek or Gemini with an API key. Processing,
   questions and calls can each use a different model, each with its own thinking level.
 - **Library** – arXiv import, reading progress, hearts for the papers you like, a watch-later list, and your own
   categories to file papers under, with one suggested for each paper. Venue tags and their CCF rank are looked up for
@@ -78,6 +78,7 @@ The call opened up, with the record of past calls. From left to right, the three
   - [Claude Code](https://claude.com/claude-code), signed in with a Claude account
   - the [ChatGPT desktop app](https://chatgpt.com/download) (macOS) or the Codex CLI (`npm install -g @openai/codex`), signed in with a ChatGPT account
   - Claude Code with a [DeepSeek](https://platform.deepseek.com) API key, no Claude account needed
+  - the [Gemini CLI](https://github.com/google-gemini/gemini-cli) with a [Gemini](https://aistudio.google.com/apikey) API key
 - Optional: a [Fish Audio](https://fish.audio) API key, for the contacts' voices
 - Optional: an [OpenReview](https://openreview.net) account, to import papers from OpenReview
 
@@ -104,6 +105,6 @@ changed later in **Settings**. Papers are stored in `~/Documents/Shiori`, one fo
 
 ## Built with
 
-Electron, React, pdf.js, KaTeX, markdown-it and Tiptap. AI through Claude Code and Codex, voices by Fish Audio, service
+Electron, React, pdf.js, KaTeX, markdown-it and Tiptap. AI through Claude Code, Codex and Gemini CLI, voices by Fish Audio, service
 marks from LobeHub Icons (MIT). Fonts: Outfit, Geist, Inter, Space Grotesk,
 IBM Plex, Manrope, JetBrains Mono and DM Mono (SIL Open Font License).

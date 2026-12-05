@@ -8,9 +8,10 @@ import { getSettings, saveSettings } from './settings'
 import { inTerminal, openLogin } from './claude'
 import { closeCodex, openCodexLogin } from './codex'
 import { checkDeepseekKey, serviceStatus } from './ai'
+import { checkGeminiKey } from './gemini'
 import { createFolder, deleteFolder, loadFolders, renameFolder } from './folders'
 import { cancel, enqueue, initJobs, pendingFromPapers, prepare, restart, startAppendix, startGuide } from './jobs'
-import { addTask, forgetPaper, initTasks, loadTasks, taskAction, taskList } from './tasks'
+import { addTask, allowanceBack, forgetPaper, initTasks, loadTasks, taskAction, taskList } from './tasks'
 import { initQuota, quotaSoon, quotaView, readQuota } from './quota'
 import { initVenues } from './venue'
 import { deleteEntry, loadGlossary, saveEntry } from './glossary'
@@ -139,6 +140,8 @@ function registerIpc(): void {
       phoneContactsChanged()
     }
     if ('processModel' in patch || 'chatModel' in patch || 'callModel' in patch || 'contactsEnabled' in patch) void readQuota(false)
+    // another model for the papers: the queue stops waiting on the old one
+    if ('processModel' in patch) allowanceBack()
     if (patch.libraryPath) {
       lib.ensureLibrary()
       loadGlossary()
@@ -188,6 +191,12 @@ function registerIpc(): void {
     const clean = key.trim()
     const error = clean ? await checkDeepseekKey(clean) : undefined
     if (!error) saveSettings({ deepseekKey: clean })
+    return { error, status: await serviceStatus(true) }
+  })
+  ipcMain.handle('services:geminiKey', async (_e, key: string) => {
+    const clean = key.trim()
+    const error = clean ? await checkGeminiKey(clean) : undefined
+    if (!error) saveSettings({ geminiKey: clean })
     return { error, status: await serviceStatus(true) }
   })
 

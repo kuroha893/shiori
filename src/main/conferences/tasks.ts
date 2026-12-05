@@ -24,8 +24,8 @@ const glossary = () => {
 
 const processModel = () => modelFor(getSettings().processModel, 'process')
 const chatModel = () => modelFor(getSettings().chatModel, 'chat')
-/** Whether ChatGPT does the processing work, whose tools go by other names */
-const byGPT = async () => parseModel(await processModel()).provider === 'openai'
+/** Whether the processing work is done by a service whose web tools show pages as text (ChatGPT, Gemini) */
+const pagesAsText = async () => ['openai', 'gemini'].includes(parseModel(await processModel()).provider)
 
 /** A JSON file the run was asked to write; removed once read. */
 function take<T>(file: string): T | undefined {
@@ -204,7 +204,7 @@ export async function discover(e: Edition, fullName: string | undefined, o: Loop
   mkdirSync(join(dir, 'channels'), { recursive: true })
   const existing = e.channels.map((c) => `- ${c.id} (${c.name}, ${c.url ?? ''}): ${c.error ? `failing: ${c.error.slice(0, 160)}` : `${c.count ?? 0} papers`}`).join('\n')
   writeFileSync(join(dir, 'channels.json'), JSON.stringify(e.channels.map(({ id, name, url, kind, provides, note }) => ({ id, name, url, kind, provides, note })), null, 1))
-  await scriptLoop(dir, P.discoverPrompt({ edition: e.name, fullName, releaseDate: e.releaseDate, past: e.past, existing, gpt: await byGPT() }), o)
+  await scriptLoop(dir, P.discoverPrompt({ edition: e.name, fullName, releaseDate: e.releaseDate, past: e.past, existing, asText: await pagesAsText() }), o)
   return readChannels(e)
 }
 
@@ -226,7 +226,7 @@ export async function patrol(e: Edition, o: LoopOptions & { search: boolean }): 
   const file = join(dir, 'patrol.json')
   rmSync(file, { force: true })
   writeFileSync(join(dir, 'channels.json'), JSON.stringify(e.channels.map(({ id, name, url, kind, provides, note }) => ({ id, name, url, kind, provides, note })), null, 1))
-  await scriptLoop(dir, P.patrolPrompt({ edition: e.name, state, failing, search: o.search, gpt: await byGPT() }), o)
+  await scriptLoop(dir, P.patrolPrompt({ edition: e.name, state, failing, search: o.search, asText: await pagesAsText() }), o)
   const out = take<any>(file) ?? {}
   return {
     channels: readChannels(e),

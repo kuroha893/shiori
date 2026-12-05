@@ -6,15 +6,15 @@ import { isWin } from '../lib/platform'
 import brand from '../assets/brand.png'
 import { ContactAvatar, ringStyle, useContacts } from './Chrome'
 import { ServiceLogo } from './ServiceLogo'
-import { CHATGPT_DOWNLOAD, FISH_KEYS, FISH_SIGNUP, installClaudeCode, installCodexCli, KeyInput, LinkButton, Pill, saveDeepseekKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
+import { CHATGPT_DOWNLOAD, FISH_KEYS, FISH_SIGNUP, GEMINI_KEYS, installClaudeCode, installCodexCli, installGeminiCli, KeyInput, LinkButton, Pill, saveDeepseekKey, saveGeminiKey, Steps, useServicePolling, Waiting } from './ServiceSetup'
 
 /*
  * The first time Shiori opens: connect one model service, then, if you like, Fish Audio for the voices. Leaving
  * it by any button marks it as seen, and it doesn't come back.
  */
 
-const KIND: Record<Provider, string> = { claude: '订阅', openai: '订阅', deepseek: 'API' }
-const ABOUT: Record<Provider, string> = { claude: '用你的 Claude 订阅', openai: '用你的 ChatGPT 账号', deepseek: '填一个 API key，按用量付费' }
+const KIND: Record<Provider, string> = { claude: '订阅', openai: '订阅', deepseek: 'API', gemini: 'API' }
+const ABOUT: Record<Provider, string> = { claude: '用你的 Claude 订阅', openai: '用你的 ChatGPT 账号', deepseek: '填一个 API key，按用量付费', gemini: '填一个 API key，按用量付费' }
 
 function status(p: Provider, s: ServiceStatus): ReactNode {
   if (p === 'claude') return s.claude.state === 'ready' ? <Pill ok>已连接</Pill> : s.claude.state === 'signedOut' ? <Pill>未登录</Pill> : <Pill>需要安装 Claude Code</Pill>
@@ -22,6 +22,7 @@ function status(p: Provider, s: ServiceStatus): ReactNode {
     if (s.openai.state === 'ready') return <Pill ok>已连接{s.openai.via === 'desktop' ? ' · 桌面版' : ''}</Pill>
     return s.openai.state === 'signedOut' ? <Pill>未登录</Pill> : <Pill>{isWin ? '需要安装 Codex CLI' : '需要安装 ChatGPT 桌面版'}</Pill>
   }
+  if (p === 'gemini') return s.gemini.state === 'ready' ? <Pill ok>已连接</Pill> : s.gemini.state === 'missing' ? <Pill>需要安装 Gemini CLI</Pill> : null
   return s.deepseek.state === 'ready' ? <Pill ok>已连接</Pill> : s.claude.state === 'missing' ? <Pill>需要安装 Claude Code</Pill> : null
 }
 
@@ -76,6 +77,31 @@ function Setup({ p, s, onStatus }: { p: Provider; s: ServiceStatus; onStatus: (s
       </>
     )
   }
+  if (p === 'gemini') {
+    if (s.gemini.state === 'ready') return <Lead last>已经连上了。</Lead>
+    const key = <KeyInput placeholder="AIza…" save={saveGeminiKey(onStatus)} />
+    const create = <LinkButton url={GEMINI_KEYS}>打开 AI Studio</LinkButton>
+    if (s.gemini.state === 'missing')
+      return (
+        <>
+          <Lead>Gemini 通过 Gemini CLI 运行，先装上它。</Lead>
+          <Steps
+            steps={installGeminiCli({
+              title: s.gemini.hasKey ? <Waiting>装好后这里会自动检测到</Waiting> : '在 Google AI Studio 创建一个 API key，填在这里',
+              action: s.gemini.hasKey ? undefined : create,
+              body: s.gemini.hasKey ? undefined : key
+            })}
+          />
+        </>
+      )
+    return (
+      <>
+        <Lead>在 Google AI Studio 创建一个 API key，填在这里。</Lead>
+        {key}
+        <div className="svc-link">{create}</div>
+      </>
+    )
+  }
   if (s.deepseek.state === 'ready') return <Lead last>已经连上了。</Lead>
   const key = <KeyInput placeholder="sk-…" save={saveDeepseekKey(onStatus)} />
   if (s.claude.state === 'missing')
@@ -95,12 +121,12 @@ function Setup({ p, s, onStatus }: { p: Provider; s: ServiceStatus; onStatus: (s
 
 function ModelStep(props: { settings: Settings; services?: ServiceStatus; onServices: (s: ServiceStatus) => void; onLibraryChosen: (s: Settings) => void; onSkip: () => void; onNext: () => void }) {
   const s = props.services
-  const ready = PROVIDERS.filter((p) => s && (p === 'deepseek' ? s.deepseek.state : s[p].state) === 'ready')
+  const ready = PROVIDERS.filter((p) => s && s[p].state === 'ready')
   const [picked, setPicked] = useState<Provider>()
   const current = picked ?? ready[0] ?? 'claude'
   return (
     <>
-      <p className="welcome-label">先接入一个模型服务，三选一就够了</p>
+      <p className="welcome-label">先接入一个模型服务，四选一就够了</p>
       <div className="welcome-tiles">
         {PROVIDERS.map((p) => (
           <button key={p} className={`welcome-tile ${current === p ? 'on' : ''}`} onClick={() => setPicked(p)}>

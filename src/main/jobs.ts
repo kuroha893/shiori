@@ -5,13 +5,13 @@ import type { AppendixState, PaperMeta, TaskKind } from '../shared/types'
 import { parseDoc } from '../shared/doc'
 import { listPapers, paperDir, readDocSource, readMeta, updateMeta } from './library'
 import { glossaryPrompt } from './glossary'
-import { modelFor, runAgent, type Activity } from './ai'
+import { forgetSession, modelFor, runAgent, type Activity, type AgentResult } from './ai'
 import { parseModel } from '../shared/models'
 import { appendixCarryOnNote, appendixPrompt, carryOnNote, GPT_TRANSLATION_STYLE, guidePrompt, processPrompt, resumePrompt, verifyPrompt, type Source } from './prompts'
 import { getSettings } from './settings'
 import { workerCall } from './worker'
 import { applyFoundVenue, awaitingVenue, checkVenue, isPreprint } from './venue'
-import { addTask, cancelTasks, registerRunner, TaskError, type TaskContext } from './tasks'
+import { addTask, cancelTasks, OutOfAllowance, registerRunner, TaskError, type TaskContext } from './tasks'
 
 type Notify = (meta: PaperMeta) => void
 
@@ -104,8 +104,17 @@ function unqueue(id: string): void {
 
 export const pdfUrl = (id: string) => `shiori://paper/${encodeURIComponent(id)}/paper.pdf`
 
-/** Only Claude reads the PDF itself; the others work from its text layer and the page images. */
-export const sourceFor = (model: string): Source => (parseModel(model).provider === 'claude' ? 'pdf' : 'pages')
+/** Claude and Gemini read the PDF themselves; the others work from its text layer and the page images. */
+export const sourceFor = (model: string): Source => (['claude', 'gemini'].includes(parseModel(model).provider) ? 'pdf' : 'pages')
+
+/** A run that didn't go through; one turned away for its service's allowance waits in the queue instead of failing. */
+const failure = (r: AgentResult, otherwise: string) => (r.limit ? new OutOfAllowance(r.text, r.limit.provider, r.limit.resetsAt) : new Error(r.text || otherwise))
+
+/** A resumed session that is gone, as Claude Code and Gemini CLI say it. */
+const sessionGone = (text: string) => /no conversation found|invalid session identifier/i.test(text)
+
+/** The tool that edits files, by the name the model knows it. */
+const editTool = (model: string) => ({ openai: 'apply_patch', gemini: 'replace' })[parseModel(model).provider as 'openai' | 'gemini'] as string | undefined
 
 /** paper.txt, the PDF's text layer; papers processed before it existed get it when first needed. */
 export async function ensurePaperText(id: string): Promise<void> {
@@ -143,8 +152,8 @@ async function processTask(id: string, ctx: TaskContext): Promise<void> {
   try {
     await runJob(id, ctx.signal)
   } catch (e: any) {
-    // Stopped or cancelled: whoever stopped it has set the paper's state.
-    if (!ctx.signal.aborted) set(id, { status: 'error', stage: undefined, error: String(e?.message || e), kept: keptOf(id) })
+    // Stopped or cancelled: whoever stopped it has set the paper's state; out of allowance, it waits in the queue.
+    if (!ctx.signal.aborted && !(e instanceof OutOfAllowance)) set(id, { status: 'error', stage: undefined, error: String(e?.message || e), kept: keptOf(id) })
     throw e
   } finally {
     current = undefined
@@ -170,8 +179,8 @@ async function guideStage(id: string, ctx: TaskContext, inProcessing: boolean): 
     await writeGuide(id, ctx.signal)
     set(id, { guideWriting: undefined })
   } catch (e: any) {
-    // Stopped: it waits in the queue as a guide task, still marked as being written.
-    if (ctx.signal.aborted) throw e
+    // Stopped or out of allowance: it waits in the queue as a guide task, still marked as being written.
+    if (ctx.signal.aborted || e instanceof OutOfAllowance) throw e
     const msg = String(e?.message || e)
     set(id, { guideWriting: undefined, guideError: msg })
     throw inProcessing ? new TaskError(msg, 'guide') : e
@@ -266,20 +275,20 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
   const instructions = viaCli ? undefined : GPT_TRANSLATION_STYLE
   const run = { cwd: dir, model, effort: getSettings().processEffort, write: true, keep: true, instructions, onActivity, signal }
   let first: Awaited<ReturnType<typeof runAgent>> | undefined
-  // The same Claude Code session, which still has the paper in mind; ChatGPT's threads don't outlive the app.
+  // The same Claude Code or Gemini CLI session, which still has the paper in mind; ChatGPT's threads don't outlive the app.
   // Only a session that is gone starts a new one; any other failure stops here with the progress kept.
   if (resume && viaCli && before?.processSession) {
     first = await runAgent({ ...run, prompt: resumePrompt(parts), session: before.processSession })
-    if (first.isError && /no conversation found/i.test(first.text)) first = undefined
+    if (first.isError && sessionGone(first.text)) first = undefined
   }
   if (!first) {
     // Its id is kept from the start, so a run cut off halfway can be resumed.
     const session = randomUUID()
     if (viaCli) set(id, { processSession: session })
-    first = await runAgent({ ...run, prompt: processPrompt({ pages, glossary, source, skipAppendix, gpt: !viaCli }) + (resume ? carryOnNote(parts) : ''), id: session })
+    first = await runAgent({ ...run, prompt: processPrompt({ pages, glossary, source, skipAppendix, gpt: !viaCli, wholePdf: parseModel(model).provider === 'gemini' }) + (resume ? carryOnNote(parts) : ''), id: session })
   }
   set(id, { processSession: first.session })
-  if (first.isError) throw new Error(first.text || '处理失败')
+  if (first.isError) throw failure(first, '处理失败')
   if (!parseDoc(readDocSource(id)).length) throw new Error('没有写出正文，可以重新处理试试')
 
   set(id, { stage: '正在裁剪图表', progress: 0.9 })
@@ -287,7 +296,7 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
   await finish(id, dir, figs, async () => {
     const check = await runAgent({
       cwd: dir,
-      prompt: verifyPrompt(figs, parseModel(model).provider === 'openai' ? 'apply_patch' : undefined),
+      prompt: verifyPrompt(figs, editTool(model)),
       model,
       effort: getSettings().processEffort,
       write: true,
@@ -296,6 +305,7 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
     })
     if (!check.isError && !/^\s*NONE\s*$/i.test(check.text)) await cropAll(id)
   })
+  forgetSession(model, first.session)
 }
 
 async function finish(id: string, dir: string, figs: string[], verify?: () => Promise<void>): Promise<void> {
@@ -353,7 +363,7 @@ async function writeGuide(id: string, signal: AbortSignal): Promise<void> {
     files: ['summary.next.md', 'venue.json'],
     signal
   })
-  if (result.isError) throw new Error(result.text || '处理失败')
+  if (result.isError) throw failure(result, '处理失败')
   if (!existsSync(next)) throw new Error('没有写出导读')
   renameSync(next, join(dir, 'summary.md'))
   applyFoundVenue(id, venue)
@@ -368,8 +378,8 @@ async function appendixTask(id: string, ctx: TaskContext): Promise<void> {
   try {
     await writeAppendix(id, meta.appendix, ctx)
   } catch (e: any) {
-    // Stopped: it waits in the queue again, with what it wrote kept.
-    if (!ctx.signal.aborted) setAppendix(id, { state: 'error', error: String(e?.message || e) })
+    // Stopped or out of allowance: it waits in the queue again, with what it wrote kept.
+    if (!ctx.signal.aborted && !(e instanceof OutOfAllowance)) setAppendix(id, { state: 'error', error: String(e?.message || e) })
     throw e
   }
   set(id, { appendix: undefined })
@@ -441,16 +451,16 @@ async function writeAppendix(id: string, a: AppendixState, ctx: TaskContext): Pr
   let first: Awaited<ReturnType<typeof runAgent>> | undefined
   if (done.length && viaCli && a.session) {
     first = await runAgent({ ...run, prompt: resumePrompt(done), session: a.session })
-    if (first.isError && /no conversation found/i.test(first.text)) first = undefined
+    if (first.isError && sessionGone(first.text)) first = undefined
   }
   if (!first) {
     const session = randomUUID()
     if (viaCli) setAppendix(id, { session })
-    const prompt = appendixPrompt({ pages, from, glossary: glossaryPrompt(), source, parts: main, refs, next, last, gpt: !viaCli }) + (done.length ? appendixCarryOnNote(done) : '')
+    const prompt = appendixPrompt({ pages, from, glossary: glossaryPrompt(), source, parts: main, refs, next, last, gpt: !viaCli, wholePdf: parseModel(model).provider === 'gemini' }) + (done.length ? appendixCarryOnNote(done) : '')
     first = await runAgent({ ...run, prompt, id: session })
   }
   if (viaCli && first.session) setAppendix(id, { session: first.session })
-  if (first.isError) throw new Error(first.text || '翻译附录失败')
+  if (first.isError) throw failure(first, '翻译附录失败')
   const added = docParts(id).slice(mainCount)
   const text = added.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n')
   if (!parseDoc(text).length) throw new Error('没有写出附录，可以重试')
@@ -462,7 +472,7 @@ async function writeAppendix(id: string, a: AppendixState, ctx: TaskContext): Pr
     report('正在检查图表裁剪', 0.93)
     const check = await runAgent({
       cwd: dir,
-      prompt: verifyPrompt(figs, parseModel(model).provider === 'openai' ? 'apply_patch' : undefined),
+      prompt: verifyPrompt(figs, editTool(model)),
       model,
       effort: getSettings().processEffort,
       write: true,
@@ -472,4 +482,5 @@ async function writeAppendix(id: string, a: AppendixState, ctx: TaskContext): Pr
     if (!check.isError && !/^\s*NONE\s*$/i.test(check.text)) await cropAll(id)
   }
   if (signal.aborted) throw new Error('已停止')
+  forgetSession(model, first.session)
 }

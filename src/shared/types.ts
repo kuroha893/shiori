@@ -88,6 +88,8 @@ export interface TaskList {
   paused: boolean
   /** Pause once the running task is done */
   stopAfter: boolean
+  /** Waiting for a service whose allowance is gone; `until` when the service said when it comes back */
+  waiting?: { provider: 'claude' | 'openai' | 'deepseek' | 'gemini'; until?: number }
 }
 
 export type TaskAction =
@@ -112,7 +114,7 @@ export interface QuotaWindow {
 
 export interface ServiceQuota {
   provider: 'claude' | 'openai' | 'deepseek'
-  /** Claude and ChatGPT: usage windows */
+  /** Claude and ChatGPT: usage windows (Gemini keys have nothing to read, so it never appears here) */
   windows?: QuotaWindow[]
   /** DeepSeek: money left on the account */
   balance?: { amount: number; currency: string; usable: boolean }
@@ -232,6 +234,9 @@ export interface Settings {
   codexPath?: string
   /** The owner's own DeepSeek API key */
   deepseekKey: string
+  /** The owner's own Gemini API key, from Google AI Studio */
+  geminiKey: string
+  geminiPath?: string
   /** "<provider>:<model>", see shared/models.ts */
   processModel: string
   chatModel: string
@@ -349,7 +354,7 @@ export type NoticeKind =
 /** What a notice's button does */
 export type NoticeAction =
   | RoomLink
-  | { kind: 'login'; provider: 'claude' | 'openai' | 'deepseek' }
+  | { kind: 'login'; provider: 'claude' | 'openai' | 'deepseek' | 'gemini' }
   | { kind: 'openreview' }
   | { kind: 'settings' }
   | { kind: 'retry' }
@@ -364,7 +369,7 @@ export interface SystemNotice {
   /** A second line when the title can't carry it: when the allowance comes back, how much disk is left */
   sub?: string
   paper?: string
-  provider?: 'claude' | 'openai' | 'deepseek'
+  provider?: 'claude' | 'openai' | 'deepseek' | 'gemini'
   /** New papers, failed tasks */
   count?: number
   action?: NoticeAction

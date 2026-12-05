@@ -1,8 +1,9 @@
 // Prompts for the headless agent runs. Instructions are in English; output is for a Chinese reader.
 
 /*
- * Claude reads paper.pdf itself. The other services can't take a PDF, so they get its text layer (paper.txt)
- * and look at the page images for what the text layer garbles.
+ * Claude and Gemini read paper.pdf themselves. The other services can't take a PDF, so they get its text layer
+ * (paper.txt) and look at the page images for what the text layer garbles. Claude reads a PDF in page ranges;
+ * Gemini's read_file hands over the whole PDF at once (`wholePdf`).
  */
 export type Source = 'pdf' | 'pages'
 
@@ -99,7 +100,7 @@ ${translation(gpt)}
 ${terminology(gpt)}`
 
 /** `gpt`: the run is ChatGPT's, which also gets GPT_TRANSLATION_STYLE */
-export function processPrompt(o: { pages: number; glossary: string; source: Source; skipAppendix?: boolean; gpt?: boolean }): string {
+export function processPrompt(o: { pages: number; glossary: string; source: Source; skipAppendix?: boolean; gpt?: boolean; wholePdf?: boolean }): string {
   const pdf = o.source === 'pdf'
   const skip = !!o.skipAppendix
   return `You are preparing an academic paper so a Chinese reader can read it as a beautifully typeset Chinese article.
@@ -116,7 +117,12 @@ ${
 
 Do this:
 ${
-  pdf
+  pdf && o.wholePdf
+    ? skip
+      ? `1. Read paper.pdf with read_file; one call gives you the whole PDF. Work on everything but the appendix: the
+   paper ends for you where the appendix begins, except for the references if they come after it.`
+      : `1. Read paper.pdf completely with read_file; one call gives you the whole PDF.`
+    : pdf
     ? skip
       ? `1. Read paper.pdf with the Read tool (at most 20 pages per call, use the pages parameter): everything but the
    appendix. Stop where the appendix begins, unless the references come after it; then read only those.`
@@ -189,6 +195,7 @@ export function appendixPrompt(o: {
   last: { p: number; l: number; eq: number }
   /** The run is ChatGPT's, which also gets GPT_TRANSLATION_STYLE */
   gpt?: boolean
+  wholePdf?: boolean
 }): string {
   const pdf = o.source === 'pdf'
   const range = o.from >= o.pages ? `page ${o.pages}` : `pages ${o.from}-${o.pages}`
@@ -212,7 +219,10 @@ Do this:
 1. Look at the last written part for the wording and terms in use; there is no need to read them all.${o.refs ? ` The
    reference entries are in ${o.refs}; citations link to their ids.` : ''}
 ${
-  pdf
+  pdf && o.wholePdf
+    ? `2. Read paper.pdf with read_file (one call gives you the whole PDF) and work on the appendix, ${range}. The
+   main text is done; don't transcribe it again.`
+    : pdf
     ? `2. Read the appendix in paper.pdf with the Read tool, ${range} (at most 20 pages per call, use the pages
    parameter). Don't read the main text again.`
     : `2. Read the appendix in paper.txt, ${range}, and look at those page images in pages/, in order, for the layout,

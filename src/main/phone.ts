@@ -89,7 +89,15 @@ function saveNotices(): void {
 /** Tell the owner something. A lasting condition (`key`) is told once until it ends. On a call she hears it too. */
 export function notice(n: Omit<SystemNotice, 'id' | 'at'>, event?: string): void {
   try {
-    if (n.key && allNotices().some((x) => x.key === n.key && !x.done)) return
+    const open = n.key ? allNotices().find((x) => x.key === n.key && !x.done) : undefined
+    if (open) {
+      // told already; a reset time learned later still goes on it
+      if (n.sub && n.sub !== open.sub) {
+        open.sub = n.sub
+        saveNotices()
+      }
+      return
+    }
     allNotices().push({ id: randomUUID(), at: new Date().toISOString(), ...n })
     saveNotices()
   } catch {

@@ -1,13 +1,14 @@
 import { net } from 'electron'
 import type { QuotaView, QuotaWindow, ServiceQuota } from '../shared/types'
 import { parseModel, type Provider } from '../shared/models'
-import { DEEPSEEK_URL, onStatusChange, serviceStatus } from './ai'
+import { DEEPSEEK_URL, onLimit, onStatusChange, onWorked, serviceStatus } from './ai'
 import { onTurnFailed } from './call'
 import { serviceExhausted, serviceSignedOut } from './phone'
 import { claudeEnv, findClaude } from './claude'
 import { codexRateLimits, onCodexRateLimits } from './codex'
 import { execCli } from './platform'
 import { contactsOn, getSettings } from './settings'
+import { allowanceBack, allowanceUntil } from './tasks'
 
 /*
  * How much the owner has left on each connected service, for the status block in the top bar. Nothing here spends
@@ -21,6 +22,9 @@ import { contactsOn, getSettings } from './settings'
 let view: QuotaView = { services: [], inUse: [] }
 let notify: (v: QuotaView) => void = () => {}
 let reading: Promise<QuotaView> | undefined
+/** Services a run found out of allowance; only another run that works says they are back, since a read can miss a
+ * limit (Claude's per-model week, Google's spending cap). */
+const ranOut = new Set<Provider>()
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
@@ -110,7 +114,9 @@ async function readDeepseek(): Promise<ServiceQuota> {
   }
 }
 
-const READERS: Record<Provider, () => Promise<ServiceQuota>> = { claude: readClaude, openai: readCodex, deepseek: readDeepseek }
+/** The services there is something to read for; a Gemini API key has no allowance or balance to ask about. */
+type Readable = ServiceQuota['provider']
+const READERS: Record<Readable, () => Promise<ServiceQuota>> = { claude: readClaude, openai: readCodex, deepseek: readDeepseek }
 
 /** The services picked for processing, chat or calls (calls only while the contacts are on). */
 function inUse(): Provider[] {
@@ -127,8 +133,8 @@ export function readQuota(all: boolean): Promise<QuotaView> {
   reading ??= (async () => {
     const status = await serviceStatus()
     const connected = (['claude', 'openai', 'deepseek'] as const).filter((p) => status[p].state === 'ready')
-    const using = inUse().filter((p) => connected.includes(p))
-    const signedOut = inUse().filter((p): p is 'claude' | 'openai' => p !== 'deepseek' && status[p].state === 'signedOut')
+    const using = inUse().filter((p): p is Readable => (connected as Provider[]).includes(p))
+    const signedOut = inUse().filter((p): p is 'claude' | 'openai' => (p === 'claude' || p === 'openai') && status[p].state === 'signedOut')
     const want = all ? connected : using
     const fresh = await Promise.all(want.map((p) => READERS[p]()))
     // Keep what was read before for services not read this time; drop services no longer connected.
@@ -143,7 +149,11 @@ export function readQuota(all: boolean): Promise<QuotaView> {
     for (const q of fresh.filter((q) => !q.failed && using.includes(q.provider))) {
       const empty = q.windows?.filter((w) => w.left <= 0) ?? []
       const out = !!empty.length || (!!q.balance && !q.balance.usable)
-      serviceExhausted(q.provider, out, empty.map((w) => w.resetsAt ?? 0).sort((a, b) => b - a)[0] || undefined)
+      const resetsAt = empty.map((w) => w.resetsAt ?? 0).sort((a, b) => b - a)[0] || undefined
+      if (out) {
+        serviceExhausted(q.provider, true, resetsAt)
+        if (resetsAt) allowanceUntil(q.provider, resetsAt)
+      } else if (!ranOut.has(q.provider)) serviceExhausted(q.provider, false)
     }
     notify(view)
     return view
@@ -157,7 +167,7 @@ export function readQuota(all: boolean): Promise<QuotaView> {
   return reading
 }
 
-export const quotaView = (): QuotaView => ({ ...view, inUse: inUse().filter((p) => view.services.some((q) => q.provider === p)) })
+export const quotaView = (): QuotaView => ({ ...view, inUse: inUse().filter((p): p is Readable => view.services.some((q) => q.provider === p)) })
 
 let soon: NodeJS.Timeout | undefined
 /** After the owner's task is done, read again once things settle. */
@@ -176,4 +186,17 @@ export function initQuota(onChange: (v: QuotaView) => void): void {
   onStatusChange(() => void readQuota(false))
   // A call that couldn't reach its model may have run out of allowance.
   onTurnFailed(() => quotaSoon())
+  // A run said the allowance is gone: tell the owner now, and read for when it comes back.
+  onLimit(({ provider, resetsAt }) => {
+    ranOut.add(provider)
+    serviceExhausted(provider, true, resetsAt)
+    if (resetsAt) allowanceUntil(provider, resetsAt)
+    quotaSoon()
+  })
+  // A run went through: whatever was out is back.
+  onWorked((p) => {
+    ranOut.delete(p)
+    serviceExhausted(p, false)
+    allowanceBack(p)
+  })
 }

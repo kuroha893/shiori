@@ -9,6 +9,10 @@ import { Icon } from './Icon'
 export const CLAUDE_INSTALL = isWin ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'
 export const CODEX_INSTALL = 'npm install -g @openai/codex'
 export const CHATGPT_DOWNLOAD = 'https://chatgpt.com/download'
+// On a Mac with Node from the official installer, npm's global folder belongs to root; a folder of the owner's own
+// avoids sudo. On Windows npm's global folder is already the owner's (%APPDATA%\npm).
+export const GEMINI_INSTALL = isWin ? 'npm install -g @google/gemini-cli' : 'npm install -g --prefix ~/.npm-global @google/gemini-cli'
+export const GEMINI_KEYS = 'https://aistudio.google.com/apikey'
 export const FISH_SIGNUP = 'https://fish.audio/auth/signup'
 export const FISH_KEYS = 'https://fish.audio/app/api-keys'
 
@@ -72,7 +76,7 @@ export function Steps({ steps }: { steps: { title: ReactNode; action?: ReactNode
 }
 
 /** Installing a CLI from Terminal/PowerShell, ending with whatever comes after it. */
-export const installCommand = (cmd: string, last: { title: ReactNode; body?: ReactNode }) => [
+export const installCommand = (cmd: string, last: { title: ReactNode; action?: ReactNode; body?: ReactNode }) => [
   {
     title: isWin ? '打开终端（PowerShell）' : '打开「终端」',
     action: (
@@ -91,6 +95,9 @@ export const installClaudeCode = (last: { title: ReactNode; body?: ReactNode }) 
 
 /** Installing Codex CLI on Windows from Terminal, ending with whatever comes after it. */
 export const installCodexCli = (last: { title: ReactNode; body?: ReactNode }) => installCommand(CODEX_INSTALL, last)
+
+/** Installing Gemini CLI from Terminal, ending with whatever comes after it. */
+export const installGeminiCli = (last: { title: ReactNode; action?: ReactNode; body?: ReactNode }) => installCommand(GEMINI_INSTALL, last)
 
 export const LinkButton = ({ url, children }: { url: string; children: ReactNode }) => (
   <button className="btn sm" onClick={() => api.openExternal(url)}>
@@ -142,6 +149,13 @@ export function KeyInput({ placeholder, save, onCancel }: { placeholder: string;
 /** A DeepSeek key, handing back the services as they are once it is kept. */
 export const saveDeepseekKey = (onStatus: (s: ServiceStatus) => void) => async (key: string) => {
   const r = await api.setDeepseekKey(key)
+  if (!r.error) onStatus(r.status)
+  return r.error
+}
+
+/** A Gemini key, handing back the services as they are once it is kept. */
+export const saveGeminiKey = (onStatus: (s: ServiceStatus) => void) => async (key: string) => {
+  const r = await api.setGeminiKey(key)
   if (!r.error) onStatus(r.status)
   return r.error
 }

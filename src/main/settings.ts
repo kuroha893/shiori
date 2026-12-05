@@ -8,6 +8,7 @@ import { normalizeModel } from '../shared/models'
 const defaults: Settings = {
   libraryPath: join(homedir(), 'Documents', 'Shiori'),
   deepseekKey: '',
+  geminiKey: '',
   processModel: 'claude:opus',
   chatModel: 'claude:opus',
   processEffort: 'high',

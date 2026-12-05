@@ -29,6 +29,7 @@ const api = {
   openTerminal: () => ipcRenderer.invoke('services:terminal'),
   setFishKey: (key: string): Promise<{ error?: string; settings?: Settings }> => ipcRenderer.invoke('voice:fishKey', key),
   setDeepseekKey: (key: string): Promise<{ error?: string; status: ServiceStatus }> => ipcRenderer.invoke('services:deepseekKey', key),
+  setGeminiKey: (key: string): Promise<{ error?: string; status: ServiceStatus }> => ipcRenderer.invoke('services:geminiKey', key),
 
   listPapers: () => ipcRenderer.invoke('papers:list'),
   importDialog: () => ipcRenderer.invoke('papers:importDialog'),

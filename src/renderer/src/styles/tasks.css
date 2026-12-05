@@ -333,6 +333,23 @@
 }
 
 /* pause once this one is done */
+.tq-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+.tq-wait .service-logo {
+  width: 13px;
+  height: 13px;
+}
+.tq-wait em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  color: hsl(var(--faint-foreground));
+}
 .tq-cap {
   display: inline-flex;
   align-items: center;

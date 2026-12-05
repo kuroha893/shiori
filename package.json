@@ -81,6 +81,7 @@
       "out/**",
       "resources/contacts/**",
       "resources/native/**",
+      "resources/gemini/**",
       "package.json",
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**"
     ],
@@ -109,7 +110,8 @@
     },
     "asarUnpack": [
       "node_modules/onnxruntime-node/bin/**",
-      "resources/native/**"
+      "resources/native/**",
+      "resources/gemini/**"
     ]
   },
   "dependencies": {
